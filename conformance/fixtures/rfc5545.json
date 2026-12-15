@@ -7,7 +7,7 @@
         }
     },
     "group": "rfc5545",
-    "provenance": "Recurrence rule examples from IETF RFC 5545 Section 3.8.5.3 (Internet Calendaring and Scheduling Core Object Specification, September 2009, B. Desruisseaux, Ed.), executed against rlanvin/php-rrule v3.0.0.",
+    "provenance": "Adapted standalone RRULE examples from IETF RFC 5545 Section 3.8.5.3 (Internet Calendaring and Scheduling Core Object Specification, September 2009, B. Desruisseaux, Ed.; EXDATE/RSet examples are covered separately in rset.json, and single-formulation adaptations are noted per case), executed against rlanvin/php-rrule v3.0.0.",
     "cases": [
         {
             "id": "rfc5545-daily-10-occurrences",
