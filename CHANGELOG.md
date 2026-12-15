@@ -6,6 +6,13 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-15
+
+### Fixed
+
+- Declare composite SPDX licence `MIT AND BSD-3-Clause AND Unicode-DFS-2016` across both crates, ship `LICENSES/{MIT,BSD-3-Clause,Unicode-DFS-2016}.txt` in both packaged archives, and credit `python-dateutil` (`BSD-3-Clause`) and Unicode CLDR (`Unicode-DFS-2016`) in `NOTICE` and `README.md`.
+- Keep `LocaleCatalog` parity and migration wording neutral.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added
