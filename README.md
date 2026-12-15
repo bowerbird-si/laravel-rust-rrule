@@ -56,12 +56,12 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-rrule/blob/main/doc
 <!-- kit:compatibility -->
 | Crate | Framework | Lowest supported | Latest tested | MSRV |
 | --- | --- | --- | --- | --- |
-| `laravel-rust-rrule` | none | — | — | 1.99 |
+| `laravel-rust-rrule` | `laravel-rust` 0.3 | 0.3.0 | 0.3.0 | 1.99 |
 | `laravel-rust-rrule-core` | none | — | — | 1.99 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-17 tests · 215 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
+22 tests · 215 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

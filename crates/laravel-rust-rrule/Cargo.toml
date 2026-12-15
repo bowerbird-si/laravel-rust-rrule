@@ -3,8 +3,8 @@ name = "laravel-rust-rrule"
 description = "Rust port of rlanvin/php-rrule: RFC 5545 recurrence rules, recurrence sets, and human-readable formatting. Community package, not affiliated with Laravel."
 documentation = "https://docs.rs/laravel-rust-rrule"
 readme = "README.md"
-keywords = ["laravel", "rrule", "php-rrule", "rlanvin"]
-categories = ["web-programming"]
+keywords = ["laravel", "rrule", "rfc5545", "php-rrule", "rlanvin"]
+categories = ["date-and-time", "web-programming"]
 include = ["src/**", "examples/**", "README.md", "LICENSE", "NOTICE", "Cargo.toml"]
 version.workspace = true
 edition.workspace = true
@@ -15,6 +15,13 @@ homepage.workspace = true
 authors.workspace = true
 
 [dependencies]
+laravel-rust.workspace = true
+laravel-rust-rrule-core = { version = "0.1.0", path = "../laravel-rust-rrule-core" }
+
+[dev-dependencies]
+# 1.0.157 is the first version without RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+serde_json = "1.0.157"
+tokio = { version = "1", features = ["macros", "rt"] }
 
 [lints]
 workspace = true
