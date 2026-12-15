@@ -554,17 +554,39 @@ pub fn parse_rrule_parts(
     parse_rrule_parts_internal(input, default_dtstart, None, limits)
 }
 
+fn classify_dtstart_str(dtstart_str: &str) -> DtStartKind {
+    let trimmed = dtstart_str.trim();
+    let is_date_only = (trimmed.len() == 8 && trimmed.bytes().all(|b| b.is_ascii_digit()))
+        || (trimmed.len() == 10
+            && trimmed.as_bytes()[4] == b'-'
+            && trimmed.as_bytes()[7] == b'-'
+            && trimmed
+                .bytes()
+                .enumerate()
+                .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit()));
+    if is_date_only {
+        return DtStartKind::Date;
+    }
+    if trimmed.ends_with('Z') || trimmed.ends_with('z') {
+        return DtStartKind::Utc;
+    }
+    // Detect explicit numeric offset (+HH:MM, -HH:MM, +HHMM, -HHMM) after a time separator.
+    if let Some(sep_idx) = trimmed.find(['T', 't', ' ']) {
+        let time_part = &trimmed[sep_idx + 1..];
+        if time_part.contains(['+', '-']) {
+            return DtStartKind::Utc;
+        }
+    }
+    DtStartKind::LocalTime
+}
+
 pub(crate) fn parse_rrule_parts_with_dtstart_str(
     input: &str,
     dtstart_str: &str,
     limits: &Limits,
 ) -> Result<RRuleParts, RRuleError> {
     let dtstart = parse_date(dtstart_str)?;
-    let kind = if dtstart_str.trim().len() == 10 {
-        DtStartKind::Date
-    } else {
-        DtStartKind::LocalTime
-    };
+    let kind = classify_dtstart_str(dtstart_str);
     parse_rrule_parts_internal(input, Some(&dtstart), Some(kind), limits)
 }
 
@@ -706,22 +728,15 @@ fn parse_rrule_parts_internal(
                             until_raw = Some(val.to_owned());
                         }
                         "DTSTART" => {
-                            if dtstart.is_some() {
+                            nb_dtstart += 1;
+                            if nb_dtstart > 1 || dtstart.is_some() {
                                 return Err(RRuleError::InvalidRule(
                                     "DTSTART cannot be part of RRULE when already defined".to_owned(),
                                 ));
                             }
                             let parsed = parse_date(val)?;
                             dtstart = Some(normalize_zdt(&parsed, limits)?);
-                            dtstart_kind = Some(if val.contains('T') {
-                                if val.contains('Z') {
-                                    DtStartKind::Utc
-                                } else {
-                                    DtStartKind::LocalTime
-                                }
-                            } else {
-                                DtStartKind::Date
-                            });
+                            dtstart_kind = Some(classify_dtstart_str(val));
                         }
                         "WKST" => {
                             wkst = Weekday::from_rfc_name(val)?;

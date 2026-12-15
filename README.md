@@ -75,7 +75,7 @@ Use `laravel-rust-rrule` in Laravel for Rust applications (with `RRuleServicePro
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-34 tests · 215 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
+37 tests · 215 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

@@ -77,7 +77,9 @@ impl RRuleService {
     /// Returns `true` if `input` parses as a valid `RSET` under the configured limits.
     #[must_use]
     pub fn is_valid_rset(&self, input: &str) -> bool {
-        !input.trim().is_empty() && self.parse_rset(input).is_ok()
+        input.len() <= self.config.limits().max_input_bytes()
+            && !input.trim().is_empty()
+            && self.parse_rset(input).is_ok()
     }
 
     /// Formats `rule` using the configured default locale (or an explicit override), fallback

@@ -6,6 +6,7 @@ use std::str::FromStr;
 use jiff::ZonedDateTime;
 
 use crate::error::RRuleError;
+use crate::parser::bounded_snippet;
 use crate::{RRule, RSet};
 
 /// Recurrence frequency (`FREQ` rule part, matching PHP's `RRule::YEARLY` through
@@ -55,7 +56,10 @@ impl Frequency {
             "HOURLY" => Ok(Self::Hourly),
             "MINUTELY" => Ok(Self::Minutely),
             "SECONDLY" => Ok(Self::Secondly),
-            _ => Err(RRuleError::InvalidRule(format!("invalid FREQ value: {value:?}"))),
+            _ => Err(RRuleError::InvalidRule(format!(
+                "invalid FREQ value: {:?}",
+                bounded_snippet(value)
+            ))),
         }
     }
 
@@ -168,7 +172,8 @@ impl Weekday {
             "SA" => Ok(Self::Saturday),
             "SU" => Ok(Self::Sunday),
             _ => Err(RRuleError::InvalidRule(format!(
-                "invalid weekday value: {value:?}"
+                "invalid weekday value: {:?}",
+                bounded_snippet(value)
             ))),
         }
     }
@@ -298,11 +303,17 @@ impl FromStr for ByWeekday {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let trimmed = s.trim();
         if trimmed.len() < 2 {
-            return Err(RRuleError::InvalidRule(format!("invalid BYDAY value: {s:?}")));
+            return Err(RRuleError::InvalidRule(format!(
+                "invalid BYDAY value: {:?}",
+                bounded_snippet(s)
+            )));
         }
         let split_at = trimmed.len() - 2;
         if !trimmed.is_char_boundary(split_at) {
-            return Err(RRuleError::InvalidRule(format!("invalid BYDAY value: {s:?}")));
+            return Err(RRuleError::InvalidRule(format!(
+                "invalid BYDAY value: {:?}",
+                bounded_snippet(s)
+            )));
         }
         let (prefix, day_part) = trimmed.split_at(split_at);
         let weekday = Weekday::from_rfc_name(day_part)?;
@@ -312,13 +323,19 @@ impl FromStr for ByWeekday {
         let bytes = prefix.as_bytes();
         let digits_start = usize::from(bytes[0] == b'+' || bytes[0] == b'-');
         if digits_start == bytes.len() || !bytes[digits_start..].iter().all(u8::is_ascii_digit) {
-            return Err(RRuleError::InvalidRule(format!("invalid BYDAY value: {s:?}")));
+            return Err(RRuleError::InvalidRule(format!(
+                "invalid BYDAY value: {:?}",
+                bounded_snippet(s)
+            )));
         }
         let n: i32 = prefix
             .parse()
-            .map_err(|_| RRuleError::InvalidRule(format!("invalid BYDAY value: {s:?}")))?;
+            .map_err(|_| RRuleError::InvalidRule(format!("invalid BYDAY value: {:?}", bounded_snippet(s))))?;
         if n == 0 || !(-53..=53).contains(&n) {
-            return Err(RRuleError::InvalidRule(format!("invalid BYDAY value: {s:?}")));
+            return Err(RRuleError::InvalidRule(format!(
+                "invalid BYDAY value: {:?}",
+                bounded_snippet(s)
+            )));
         }
         Self::nth(weekday, n as i8)
     }

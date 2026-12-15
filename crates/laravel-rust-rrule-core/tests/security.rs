@@ -479,3 +479,143 @@ fn rset_merges_and_excludes_cleanly_across_dst_spring_forward() {
     assert_eq!(all.len(), 2);
     assert!(all[0].timestamp() < all[1].timestamp());
 }
+
+#[test]
+fn dst_occurs_at_and_rset_exrule_agree_across_spring_forward_and_dateline_skip() {
+    let ny = parse_timezone("America/New_York").unwrap();
+    let march8_0300 =
+        laravel_rust_rrule_core::parse_date_with_timezone("2026-03-08 03:00:00", Some(&ny)).unwrap();
+    let march8_0320 =
+        laravel_rust_rrule_core::parse_date_with_timezone("2026-03-08 03:20:00", Some(&ny)).unwrap();
+    let march8_0330 =
+        laravel_rust_rrule_core::parse_date_with_timezone("2026-03-08 03:30:00", Some(&ny)).unwrap();
+
+    // 1. Subdaily out-of-order spring-forward (02:20 -> 03:20 emitted before 03:00):
+    let minutely = RRule::parse(
+        "DTSTART;TZID=America/New_York:20260308T010000\nRRULE:FREQ=MINUTELY;INTERVAL=40;COUNT=5",
+    )
+    .unwrap();
+    assert!(minutely.occurs_at(&march8_0300).unwrap());
+    assert!(minutely.occurs_at(&march8_0320).unwrap());
+
+    // Even under max_timeset_size = 1 (valid for MINUTELY;INTERVAL=40), RSet must reorder the
+    // spring-forward gap cleanly and exclude 03:00 in both iteration and occurs_at.
+    let tight_timeset = Limits::strict().with_max_timeset_size(1);
+    for exrule in [
+        "EXRULE:FREQ=MINUTELY;INTERVAL=40;COUNT=5",
+        "EXRULE:FREQ=MINUTELY;INTERVAL=40;BYSECOND=0;BYSETPOS=1;COUNT=5",
+    ] {
+        let block = format!(
+            "DTSTART;TZID=America/New_York:20260308T010000\n\
+             RDATE;TZID=America/New_York:20260308T030000\n\
+             {exrule}"
+        );
+        let rset = RSet::parse_with_limits(&block, None, tight_timeset).unwrap();
+        assert!(
+            rset.get_occurrences(None).unwrap().is_empty(),
+            "expected 03:00 excluded for {exrule}"
+        );
+        assert!(
+            !rset.occurs_at(&march8_0300).unwrap(),
+            "expected occurs_at(03:00) == false for {exrule}"
+        );
+    }
+
+    // 2. Daily spring-forward (02:30 -> 03:30): occurs_at and EXRULE must agree with iteration.
+    let daily = RRule::parse("DTSTART;TZID=America/New_York:20260307T023000\nRRULE:FREQ=DAILY").unwrap();
+    let daily_occs = daily.get_occurrences(Some(3)).unwrap();
+    assert!(
+        daily_occs
+            .iter()
+            .any(|d| d.timestamp() == march8_0330.timestamp())
+    );
+    assert!(daily.occurs_at(&march8_0330).unwrap());
+
+    let daily_rset = RSet::parse(
+        "DTSTART;TZID=America/New_York:20260307T023000\n\
+         RDATE;TZID=America/New_York:20260308T033000\n\
+         EXRULE:FREQ=DAILY",
+    )
+    .unwrap();
+    assert!(daily_rset.get_occurrences(None).unwrap().is_empty());
+    assert!(!daily_rset.occurs_at(&march8_0330).unwrap());
+
+    // 3. 24-hour dateline skip (Pacific/Apia skipped Friday 2011-12-30 -> Saturday 2011-12-31).
+    let apia = RRule::parse("DTSTART;TZID=Pacific/Apia:20111223T090000\nRRULE:FREQ=WEEKLY;BYDAY=FR;COUNT=3")
+        .unwrap();
+    let apia_occs = apia.get_occurrences(None).unwrap();
+    assert_eq!(apia_occs.len(), 3);
+    for occ in &apia_occs {
+        assert!(apia.occurs_at(occ).unwrap(), "apia occurs_at failed for {occ}");
+    }
+
+    // 4. Dense secondly gap exceeding max_steps fails closed instead of emitting out-of-order.
+    let dense = RSet::parse_with_limits(
+        "DTSTART;TZID=America/New_York:20260308T015959\n\
+         RDATE;TZID=America/New_York:20260308T030000\n\
+         EXRULE:FREQ=SECONDLY",
+        None,
+        Limits::strict().with_max_steps(200),
+    )
+    .unwrap();
+    assert!(matches!(
+        dense.get_occurrences(Some(1)),
+        Err(RRuleError::StepLimitExceeded { limit: 200 })
+    ));
+}
+
+#[test]
+fn rejects_duplicate_inline_and_standalone_dtstart_and_classifies_dtstart_str() {
+    // Both orders of inline RRULE DTSTART + standalone DTSTART must fail consistently.
+    assert!(matches!(
+        RRule::parse("RRULE:DTSTART=20260101;FREQ=DAILY\nDTSTART:20260102"),
+        Err(RRuleError::InvalidRule(_))
+    ));
+    assert!(matches!(
+        RRule::parse("DTSTART:20260102\nRRULE:DTSTART=20260101;FREQ=DAILY"),
+        Err(RRuleError::InvalidRule(_))
+    ));
+
+    // parse_with_dtstart_str classifies 8-digit basic dates as Date and UTC strings as Utc.
+    assert!(matches!(
+        RRule::parse_with_dtstart_str("FREQ=DAILY;UNTIL=20260105T090000Z", "20260101", Limits::default()),
+        Err(RRuleError::InvalidDate(_))
+    ));
+    assert!(matches!(
+        RRule::parse_with_dtstart_str(
+            "FREQ=DAILY;UNTIL=20260105T090000",
+            "2026-01-01T09:00:00Z",
+            Limits::default()
+        ),
+        Err(RRuleError::InvalidDate(_))
+    ));
+    assert!(
+        RRule::parse_with_dtstart_str(
+            "FREQ=DAILY;UNTIL=20260105T090000Z",
+            "2026-01-01T09:00:00Z",
+            Limits::default()
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn bounds_hourly_rejected_day_steps_and_truncates_token_errors() {
+    let mins: Vec<u8> = (0..60).collect();
+    let secs: Vec<u8> = (0..60).collect();
+    let parts = RRuleParts::new(Frequency::Hourly)
+        .dtstart(parse_date("2026-01-01 00:00:00Z").unwrap())
+        .by_month([2])
+        .by_month_day([30])
+        .by_minute(mins)
+        .by_second(secs);
+    let rule = RRule::from_parts_with_limits(parts, Limits::default().with_max_steps(100)).unwrap();
+    assert!(matches!(
+        rule.get_occurrences(Some(1)),
+        Err(RRuleError::StepLimitExceeded { limit: 100 })
+    ));
+
+    let huge = "X".repeat(2_000);
+    let freq_err = huge.parse::<Frequency>().unwrap_err().to_string();
+    assert!(freq_err.len() < 200);
+}

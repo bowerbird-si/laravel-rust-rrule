@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
 
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::TimeZone;
-use jiff::{Span, Timestamp, ZonedDateTime};
+use jiff::{SignedDuration, Span, Timestamp, ZonedDateTime};
 
 use crate::error::RRuleError;
 use crate::human::{HumanReadableOptions, format_human_readable};
@@ -960,40 +960,92 @@ impl RRule {
             .is_some_and(|n| n != "UTC" && n != "GMT" && n != "Etc/UTC" && n != "Etc/GMT");
 
         if self.freq >= Frequency::Hourly && has_dst_tz {
-            for item in self.iter_with_budget(self.limits, budget.clone()) {
-                let occ = item?;
+            let mut iter = self.iter_with_budget(self.limits, budget.clone());
+            while let Some(item) = iter.next_with_shift_flag() {
+                let (occ, shifted) = item?;
                 let ts = occ.timestamp();
                 if ts == cand_ts {
                     return Ok(true);
                 }
-                if ts > cand_ts {
+                if !shifted && ts > cand_ts {
                     break;
                 }
             }
             return Ok(false);
         }
 
+        let mut matched = self.matches_civil_date_time(candidate.datetime(), budget)?;
+        if !matched && has_dst_tz {
+            // If cand_ts lies in a DST spring-forward push-forward window, check the pre-shift
+            // civil wall-clock time that resolves to cand_ts under the same gap semantics as iteration.
+            let tz = self.dtstart.time_zone();
+            if let Ok(probe_ts) = cand_ts.checked_add(SignedDuration::from_secs(1))
+                && let Some(trans) = tz.preceding(probe_ts).next()
+            {
+                let after_offset = trans.offset().seconds();
+                let before_offset = trans
+                    .timestamp()
+                    .checked_sub(SignedDuration::from_secs(1))
+                    .map_or(after_offset, |before_ts| tz.to_offset(before_ts).seconds());
+                let delta_secs = i64::from(after_offset) - i64::from(before_offset);
+                let since_trans = cand_ts.as_second() - trans.timestamp().as_second();
+                if delta_secs > 0
+                    && since_trans >= 0
+                    && since_trans < delta_secs
+                    && let Ok(delta_span) = Span::new().try_seconds(delta_secs)
+                    && let Ok(preshift) = candidate.datetime().checked_sub(delta_span)
+                    && let Ok(preshift_zdt) = preshift.to_zoned_datetime(tz.clone())
+                    && preshift_zdt.timestamp() == cand_ts
+                {
+                    matched = self.matches_civil_date_time(preshift, budget)?;
+                }
+            }
+        }
+        if !matched {
+            return Ok(false);
+        }
+
+        if self.count.is_none() && self.bysetpos.is_empty() {
+            return Ok(true);
+        }
+
+        // Fallback bounded iteration for COUNT or BYSETPOS
+        let mut iter = self.iter_with_budget(self.limits, budget.clone());
+        while let Some(item) = iter.next_with_shift_flag() {
+            let (occ, shifted) = item?;
+            let ts = occ.timestamp();
+            if ts == cand_ts {
+                return Ok(true);
+            }
+            if !shifted && ts > cand_ts {
+                break;
+            }
+        }
+        Ok(false)
+    }
+
+    fn matches_civil_date_time(&self, civil: DateTime, budget: &StepBudget) -> Result<bool, RRuleError> {
         if let Some(hours) = &self.byhour
-            && !hours.contains(&(candidate.hour() as u8))
+            && !hours.contains(&(civil.hour() as u8))
         {
             return Ok(false);
         }
         if let Some(mins) = &self.byminute
-            && !mins.contains(&(candidate.minute() as u8))
+            && !mins.contains(&(civil.minute() as u8))
         {
             return Ok(false);
         }
         if let Some(secs) = &self.bysecond
-            && !secs.contains(&(candidate.second() as u8))
+            && !secs.contains(&(civil.second() as u8))
         {
             return Ok(false);
         }
 
-        let year = candidate.year();
-        let month = candidate.month() as u8;
-        let day = candidate.day() as u8;
-        let yearday = (candidate.day_of_year() - 1) as usize;
-        let weekday = Weekday::from_jiff(candidate.weekday()).iso_number();
+        let year = civil.year();
+        let month = civil.month() as u8;
+        let day = civil.day() as u8;
+        let yearday = (civil.day_of_year() - 1) as usize;
+        let weekday = Weekday::from_jiff(civil.weekday()).iso_number();
 
         let masks = self.build_masks(year, month, budget)?;
         let bounds = masks.last_day_of_month();
@@ -1053,7 +1105,7 @@ impl RRule {
                 }
             }
             Frequency::Weekly => {
-                let days = civil_day_diff(self.dtstart.date(), candidate.date());
+                let days = civil_day_diff(self.dtstart.date(), civil.date());
                 let start_wd = i32::from(Weekday::from_jiff(self.dtstart.weekday()).iso_number());
                 let aligned = days + i64::from(pymod(start_wd - i32::from(self.wkst), 7));
                 let weeks = aligned / 7;
@@ -1062,55 +1114,40 @@ impl RRule {
                 }
             }
             Frequency::Daily => {
-                let days = civil_day_diff(self.dtstart.date(), candidate.date());
+                let days = civil_day_diff(self.dtstart.date(), civil.date());
                 if days % interval != 0 {
                     return Ok(false);
                 }
             }
             Frequency::Hourly => {
-                let days = civil_day_diff(self.dtstart.date(), candidate.date());
-                let hours = days * 24 + (i64::from(candidate.hour()) - i64::from(self.dtstart.hour()));
+                let days = civil_day_diff(self.dtstart.date(), civil.date());
+                let hours = days * 24 + (i64::from(civil.hour()) - i64::from(self.dtstart.hour()));
                 if hours < 0 || hours % interval != 0 {
                     return Ok(false);
                 }
             }
             Frequency::Minutely => {
-                let days = civil_day_diff(self.dtstart.date(), candidate.date());
+                let days = civil_day_diff(self.dtstart.date(), civil.date());
                 let mins = days * 1_440
-                    + (i64::from(candidate.hour()) - i64::from(self.dtstart.hour())) * 60
-                    + (i64::from(candidate.minute()) - i64::from(self.dtstart.minute()));
+                    + (i64::from(civil.hour()) - i64::from(self.dtstart.hour())) * 60
+                    + (i64::from(civil.minute()) - i64::from(self.dtstart.minute()));
                 if mins < 0 || mins % interval != 0 {
                     return Ok(false);
                 }
             }
             Frequency::Secondly => {
-                let days = civil_day_diff(self.dtstart.date(), candidate.date());
+                let days = civil_day_diff(self.dtstart.date(), civil.date());
                 let secs = days * 86_400
-                    + (i64::from(candidate.hour()) - i64::from(self.dtstart.hour())) * 3_600
-                    + (i64::from(candidate.minute()) - i64::from(self.dtstart.minute())) * 60
-                    + (i64::from(candidate.second()) - i64::from(self.dtstart.second()));
+                    + (i64::from(civil.hour()) - i64::from(self.dtstart.hour())) * 3_600
+                    + (i64::from(civil.minute()) - i64::from(self.dtstart.minute())) * 60
+                    + (i64::from(civil.second()) - i64::from(self.dtstart.second()));
                 if secs < 0 || secs % interval != 0 {
                     return Ok(false);
                 }
             }
         }
 
-        if self.count.is_none() && self.bysetpos.is_empty() {
-            return Ok(true);
-        }
-
-        // Fallback bounded iteration for COUNT or BYSETPOS
-        for item in self.iter_with_budget(self.limits, budget.clone()) {
-            let occ = item?;
-            let ts = occ.timestamp();
-            if ts == cand_ts {
-                return Ok(true);
-            }
-            if ts > cand_ts {
-                break;
-            }
-        }
-        Ok(false)
+        Ok(true)
     }
 
     /// Returns the total number of occurrences, corresponding to PHP's `Countable::count()`.
@@ -1442,32 +1479,6 @@ impl RRule {
             }
         }
     }
-
-    fn build_timeset_for_step(&self, hour: u8, minute: u8, second: u8) -> Vec<(u8, u8, u8)> {
-        match self.freq {
-            Frequency::Hourly => {
-                let mins = self.byminute.as_deref().unwrap_or(&[]);
-                let secs = self.bysecond.as_deref().unwrap_or(&[]);
-                let mut set = Vec::with_capacity(mins.len().saturating_mul(secs.len()));
-                for &m in mins {
-                    for &s in secs {
-                        set.push((hour, m, s));
-                    }
-                }
-                set
-            }
-            Frequency::Minutely => {
-                let secs = self.bysecond.as_deref().unwrap_or(&[]);
-                let mut set = Vec::with_capacity(secs.len());
-                for &s in secs {
-                    set.push((hour, minute, s));
-                }
-                set
-            }
-            Frequency::Secondly => vec![(hour, minute, second)],
-            _ => self.timeset.clone(),
-        }
-    }
 }
 
 impl fmt::Display for RRule {
@@ -1569,7 +1580,7 @@ pub struct RRuleIter<'a> {
     second: u8,
 
     masks: Option<YearMasks>,
-    timeset: Vec<(u8, u8, u8)>,
+    subdaily_time_excluded: bool,
     cycle_days: Vec<usize>,
     day_idx: usize,
     time_idx: usize,
@@ -1595,7 +1606,7 @@ impl<'a> RRuleIter<'a> {
             minute: 0,
             second: 0,
             masks: None,
-            timeset: Vec::new(),
+            subdaily_time_excluded: false,
             cycle_days: Vec::new(),
             day_idx: 0,
             time_idx: 0,
@@ -1604,6 +1615,47 @@ impl<'a> RRuleIter<'a> {
             bysetpos_pending: VecDeque::new(),
             total_yielded: 0,
             empty_cycles: 0,
+        }
+    }
+
+    fn current_timeset_len(&self) -> usize {
+        if self.subdaily_time_excluded {
+            return 0;
+        }
+        match self.rule.freq {
+            Frequency::Hourly => {
+                let ms = self.rule.byminute.as_deref().unwrap_or(&[]);
+                let ss = self.rule.bysecond.as_deref().unwrap_or(&[]);
+                ms.len().saturating_mul(ss.len())
+            }
+            Frequency::Minutely => self.rule.bysecond.as_deref().map_or(0, <[u8]>::len),
+            Frequency::Secondly => 1,
+            _ => self.rule.timeset.len(),
+        }
+    }
+
+    fn current_timeset_get(&self, idx: usize) -> Option<(u8, u8, u8)> {
+        if self.subdaily_time_excluded {
+            return None;
+        }
+        match self.rule.freq {
+            Frequency::Hourly => {
+                let ms = self.rule.byminute.as_deref().unwrap_or(&[]);
+                let ss = self.rule.bysecond.as_deref().unwrap_or(&[]);
+                if ss.is_empty() {
+                    return None;
+                }
+                let m = *ms.get(idx / ss.len())?;
+                let s = *ss.get(idx % ss.len())?;
+                Some((self.hour, m, s))
+            }
+            Frequency::Minutely => {
+                let ss = self.rule.bysecond.as_deref().unwrap_or(&[]);
+                let s = *ss.get(idx)?;
+                Some((self.hour, self.minute, s))
+            }
+            Frequency::Secondly => (idx == 0).then_some((self.hour, self.minute, self.second)),
+            _ => self.rule.timeset.get(idx).copied(),
         }
     }
 
@@ -1648,9 +1700,7 @@ impl<'a> RRuleIter<'a> {
             self.second = ds.second() as u8;
         }
 
-        if self.rule.freq < Frequency::Hourly {
-            self.timeset = self.rule.timeset.clone();
-        } else {
+        if self.rule.freq >= Frequency::Hourly {
             let hour_excluded = self.rule.freq >= Frequency::Hourly
                 && self.rule.byhour.as_ref().is_some_and(|h| !h.contains(&self.hour));
             let min_excluded = self.rule.freq >= Frequency::Minutely
@@ -1665,13 +1715,7 @@ impl<'a> RRuleIter<'a> {
                     .bysecond
                     .as_ref()
                     .is_some_and(|s| !s.contains(&self.second));
-            if hour_excluded || min_excluded || sec_excluded {
-                self.timeset = Vec::new();
-            } else {
-                self.timeset = self
-                    .rule
-                    .build_timeset_for_step(self.hour, self.minute, self.second);
-            }
+            self.subdaily_time_excluded = hour_excluded || min_excluded || sec_excluded;
         }
         self.initialized = true;
         Ok(())
@@ -1770,13 +1814,14 @@ impl<'a> RRuleIter<'a> {
         let dayset_was_empty = filtered_days.is_empty();
         self.cycle_dayset_empty = dayset_was_empty;
 
-        if !self.rule.bysetpos.is_empty() && !self.timeset.is_empty() {
+        let timeset_len = self.current_timeset_len();
+        if !self.rule.bysetpos.is_empty() && timeset_len > 0 {
             // BYSETPOS is bounded by max_list_items (<= 64) and deduplicated, so we only
             // materialize the selected indices and sort them chronologically.
             let tz = self.rule.dtstart.time_zone();
             let mut selected: Vec<(ZonedDateTime, bool)> = Vec::new();
             let mut seen_keys: BTreeSet<(usize, u8, u8, u8)> = BTreeSet::new();
-            let n = self.timeset.len() as isize;
+            let n = timeset_len as isize;
             let total_len = n.saturating_mul(filtered_days.len() as isize);
 
             for &raw_pos in &self.rule.bysetpos {
@@ -1790,7 +1835,8 @@ impl<'a> RRuleIter<'a> {
                 }
                 let div = (pos / n) as usize;
                 let rem = (pos % n) as usize;
-                if let (Some(&yearday), Some(&(h, min, s))) = (filtered_days.get(div), self.timeset.get(rem))
+                if let (Some(&yearday), Some((h, min, s))) =
+                    (filtered_days.get(div), self.current_timeset_get(rem))
                     && seen_keys.insert((yearday, h, min, s))
                 {
                     self.bump_steps()?;
@@ -1862,11 +1908,15 @@ impl<'a> RRuleIter<'a> {
             }
 
             if self.cycle_active {
-                if self.day_idx < self.cycle_days.len() && !self.timeset.is_empty() {
+                let timeset_len = self.current_timeset_len();
+                if self.day_idx < self.cycle_days.len() && timeset_len > 0 {
                     let yearday = self.cycle_days[self.day_idx];
-                    let (h, min, s) = self.timeset[self.time_idx];
+                    let Some((h, min, s)) = self.current_timeset_get(self.time_idx) else {
+                        self.cycle_active = false;
+                        continue;
+                    };
                     self.time_idx += 1;
-                    if self.time_idx >= self.timeset.len() {
+                    if self.time_idx >= timeset_len {
                         self.time_idx = 0;
                         self.day_idx += 1;
                     }
@@ -2039,9 +2089,7 @@ impl<'a> RRuleIter<'a> {
                     self.done = true;
                     return Ok(());
                 }
-                self.timeset = self
-                    .rule
-                    .build_timeset_for_step(self.hour, self.minute, self.second);
+                self.subdaily_time_excluded = false;
             }
             Frequency::Minutely => {
                 let mut h = i64::from(self.hour);
@@ -2089,9 +2137,7 @@ impl<'a> RRuleIter<'a> {
                     self.done = true;
                     return Ok(());
                 }
-                self.timeset = self
-                    .rule
-                    .build_timeset_for_step(self.hour, self.minute, self.second);
+                self.subdaily_time_excluded = false;
             }
             Frequency::Secondly => {
                 let mut h = i64::from(self.hour);
@@ -2153,9 +2199,7 @@ impl<'a> RRuleIter<'a> {
                     self.done = true;
                     return Ok(());
                 }
-                self.timeset = self
-                    .rule
-                    .build_timeset_for_step(self.hour, self.minute, self.second);
+                self.subdaily_time_excluded = false;
             }
         }
 

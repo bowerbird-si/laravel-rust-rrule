@@ -863,6 +863,11 @@ impl Recurrence for RSet {
     }
 }
 
+/// Hard upper bound on distinct timestamps buffered per stream while resolving a DST spring-forward
+/// overlap inside [`RSetIter`]. Every buffered occurrence also charges the shared [`StepBudget`];
+/// exceeding either bound fails closed with [`RRuleError::StepLimitExceeded`].
+const MAX_DST_REORDER_WINDOW: usize = 10_000;
+
 /// Wraps an [`RRuleIter`] so DST spring-forward gaps (where non-existent wall-clock times are
 /// pushed forward and can appear out of order or duplicated relative to the following hour)
 /// emit strictly ascending, deduplicated timestamps into [`RSetIter`]'s k-way merge heap.
@@ -871,16 +876,18 @@ impl Recurrence for RSet {
 struct MonotonicRRuleStream<'a> {
     inner: RRuleIter<'a>,
     max_window: usize,
+    step_limit: usize,
     buffered: BTreeMap<Timestamp, ZonedDateTime>,
     peeked: Option<(ZonedDateTime, bool)>,
     exhausted: bool,
 }
 
 impl<'a> MonotonicRRuleStream<'a> {
-    fn new(inner: RRuleIter<'a>, max_window: usize) -> Self {
+    fn new(inner: RRuleIter<'a>, step_limit: usize) -> Self {
         Self {
             inner,
-            max_window,
+            max_window: MAX_DST_REORDER_WINDOW.min(step_limit.max(1)),
+            step_limit,
             buffered: BTreeMap::new(),
             peeked: None,
             exhausted: false,
@@ -913,21 +920,31 @@ impl<'a> MonotonicRRuleStream<'a> {
             return Some(Ok(first));
         }
 
-        // A DST spring-forward gap shifted this occurrence forward; gather any immediately
-        // following occurrences whose timestamp falls at or before the shifted window so the
-        // heap sees strictly ascending timestamps.
+        // A DST spring-forward gap shifted this occurrence forward; gather every immediately
+        // following occurrence that overlaps the shifted window so the heap never receives an
+        // out-of-order timestamp. Fails closed if the reorder cap or shared step budget is exceeded.
         let mut max_ts = first.timestamp();
         self.buffered.insert(max_ts, first);
 
-        while self.buffered.len() < self.max_window {
+        loop {
             match self.pull_raw() {
                 None => break,
-                Some(Err(e)) => return Some(Err(e)),
+                Some(Err(e)) => {
+                    self.buffered.clear();
+                    return Some(Err(e));
+                }
                 Some(Ok((next_dt, next_shifted))) => {
                     let ts = next_dt.timestamp();
                     if next_shifted || ts <= max_ts {
                         if ts > max_ts {
                             max_ts = ts;
+                        }
+                        if !self.buffered.contains_key(&ts) && self.buffered.len() >= self.max_window {
+                            self.buffered.clear();
+                            self.exhausted = true;
+                            return Some(Err(RRuleError::StepLimitExceeded {
+                                limit: self.step_limit,
+                            }));
                         }
                         self.buffered.entry(ts).or_insert(next_dt);
                     } else {
@@ -1036,7 +1053,7 @@ impl<'a> RSetIter<'a> {
     }
 
     fn init(&mut self) -> Result<(), RRuleError> {
-        let max_window = self.limits.max_timeset_size().max(1);
+        let step_limit = self.limits.max_steps();
         // Build inclusion streams: rdates first (stream 0), then rrules (matches PHP order).
         self.inc_streams.push(DateStream::Slice {
             slice: &self.rset.rdates,
@@ -1046,7 +1063,7 @@ impl<'a> RSetIter<'a> {
             self.inc_streams.push(match rule {
                 RSetRule::RRule(r) => DateStream::RRule(Box::new(MonotonicRRuleStream::new(
                     r.iter_with_budget(self.limits, self.budget.clone()),
-                    max_window,
+                    step_limit,
                 ))),
                 RSetRule::RSet(s) => {
                     DateStream::RSet(Box::new(s.iter_with_budget(self.limits, self.budget.clone())))
@@ -1073,7 +1090,7 @@ impl<'a> RSetIter<'a> {
             self.exc_streams.push(match exrule {
                 RSetRule::RRule(r) => DateStream::RRule(Box::new(MonotonicRRuleStream::new(
                     r.iter_with_budget(self.limits, self.budget.clone()),
-                    max_window,
+                    step_limit,
                 ))),
                 RSetRule::RSet(s) => {
                     DateStream::RSet(Box::new(s.iter_with_budget(self.limits, self.budget.clone())))

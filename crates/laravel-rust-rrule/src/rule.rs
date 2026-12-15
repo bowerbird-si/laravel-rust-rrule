@@ -180,10 +180,10 @@ impl ValidRSet {
     }
 
     async fn accepts(&self, input: &str) -> bool {
-        if input.trim().is_empty() {
+        let limits = self.resolve_limits().await;
+        if input.len() > limits.max_input_bytes() || input.trim().is_empty() {
             return false;
         }
-        let limits = self.resolve_limits().await;
         match RSet::parse_with_limits(input, None, limits) {
             Ok(rset) => !self.require_finite || rset.is_finite(),
             Err(_) => false,
