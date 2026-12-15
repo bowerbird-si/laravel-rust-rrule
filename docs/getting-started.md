@@ -12,13 +12,13 @@ Install `laravel-rust-rrule` or the framework-free `laravel-rust-rrule-core` cra
 For a Laravel for Rust application:
 
 ```shellscript
-cargo add --git https://github.com/bowerbird-si/laravel-rust-rrule laravel-rust-rrule
+cargo add laravel-rust-rrule
 ```
 
 For a framework-free Rust binary, worker, or library:
 
 ```shellscript
-cargo add --git https://github.com/bowerbird-si/laravel-rust-rrule laravel-rust-rrule-core
+cargo add laravel-rust-rrule-core
 ```
 
 ## Minimal example

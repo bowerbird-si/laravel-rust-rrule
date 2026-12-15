@@ -1,7 +1,7 @@
 # laravel-rust-rrule
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-rrule/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-rrule/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://github.com/bowerbird-si/laravel-rust-rrule/blob/main/docs/index.md) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20215%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-rrule/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-rrule/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-rrule?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-rrule) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-rrule?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-rrule) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20215%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
 <!-- /kit:badges -->
 
 Rust port of [`rlanvin/php-rrule`](https://github.com/rlanvin/php-rrule): RFC 5545 recurrence rules (`RRule`), recurrence sets (`RSet`), localized human-readable descriptions in all 18 upstream locales, and Laravel for Rust validation rules with bounded resource limits for untrusted inputs.
@@ -12,7 +12,7 @@ Rust port of [`rlanvin/php-rrule`](https://github.com/rlanvin/php-rrule): RFC 55
 
 ```toml
 [dependencies]
-laravel-rust-rrule = { git = "https://github.com/bowerbird-si/laravel-rust-rrule" }
+laravel-rust-rrule = "0.1"
 ```
 
 ```rust

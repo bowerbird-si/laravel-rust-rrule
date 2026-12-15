@@ -1,6 +1,6 @@
 tagline = "Rust port of rlanvin/php-rrule: RFC 5545 recurrence rules, recurrence sets, and localized human-readable formatting."
 lead = "Parses, validates, expands, queries, and formats RFC 5545 RRULE and RSet schedules with bounded resource limits for untrusted inputs, all 18 MIT-licensed upstream locales, and Laravel for Rust validation rules. Verified against 215 PHP-generated fixtures including RFC 5545 section 3.8.5.3 examples."
-install = "cargo add --git https://github.com/bowerbird-si/laravel-rust-rrule laravel-rust-rrule"
+install = "cargo add laravel-rust-rrule"
 
 [[feature]]
 title = "Complete RFC 5545 RRULE engine"
