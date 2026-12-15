@@ -2,7 +2,7 @@
 
 Rust port of rlanvin/php-rrule: RFC 5545 recurrence rules, recurrence sets, and human-readable formatting.
 
-This package follows the bowerbird-si [package standards](https://github.com/bowerbird-si/package-kit/blob/8d1719ee1612d41561656d1bdb8b1aab4ecc51ed/STANDARDS.md)
+This package follows the bowerbird-si [package standards](https://github.com/bowerbird-si/package-kit/blob/9f341458eac10a9f8cda5a7d7efe4f4950c8a3a0/STANDARDS.md)
 at the kit commit pinned in `kit.toml`. The skills in `.agents/skills/` teach the workflows; read the
 matching one before you start:
 
