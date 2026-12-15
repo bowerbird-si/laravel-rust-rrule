@@ -75,7 +75,7 @@ These three items are recorded as `diverged` in [`parity.toml`](../parity.toml):
 
 1. **No `clearCache()` (`rrule.clear_cache`):** PHP caches every iterated occurrence inside the object in memory until `clearCache()` is called. Rust `RRule` and `RSet` are immutable, `Send + Sync`, and iterate lazily without an unbounded internal cache, so `clearCache()` is unnecessary.
 2. **No C ICU / `use_intl` date formatter (`rrule.human_readable_use_intl`):** The core crate stays free of C ICU bindings, so PHP's `use_intl`, `date_format` / `time_format` Intl constants, and system/Intl locale autodetection are omitted. By default, `human_readable` formats dates as `YYYY-MM-DD HH:MM:SS` (`HH:MM:SS` when `start_time_only` is `true`), matching PHP with `use_intl = false`. Pass `HumanReadableOptions::date_formatter` for locale-specific date formatting and pass an explicit locale tag (defaulting to `"en"`).
-3. **In-memory `LocaleCatalog` instead of `custom_path` (`rrule.human_readable_custom_path`):** PHP loads and executes `.php` files from a filesystem path (`custom_path`). Rust replaces this with `LocaleCatalog`, an in-memory map validated against strict locale tags, preventing path traversal and code execution.
+3. **In-memory `LocaleCatalog` instead of `custom_path` (`rrule.human_readable_custom_path`):** Rust replaces filesystem translation lookup with `LocaleCatalog`, an in-memory map validated against strict locale tags; the package never loads locale files from disk.
 
 ## Migration traps
 

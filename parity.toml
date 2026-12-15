@@ -388,7 +388,7 @@ id = "rrule.human_readable_custom_path"
 upstream = "RRule::humanReadable custom_path (loading custom PHP translation files from disk)"
 status = "diverged"
 core = false
-reason = "Replaced by an in-memory LocaleCatalog overlay with strict locale-tag validation, eliminating arbitrary code execution and filesystem path traversal from untrusted locale strings."
+reason = "Replaced by an in-memory LocaleCatalog overlay with strict locale-tag validation; the package never loads locale files from disk."
 tests = [
     "crates/laravel-rust-rrule-core/tests/security.rs::supports_custom_in_memory_locale_overlay_and_c_locale",
     "crates/laravel-rust-rrule-core/tests/security.rs::rejects_path_traversal_in_human_readable_locale",

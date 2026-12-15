@@ -1,7 +1,7 @@
 # laravel-rust-rrule
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-rrule/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-rrule/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-rrule?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-rrule) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-rrule?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-rrule) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20215%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-rrule/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-rrule/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-rrule?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-rrule) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-rrule?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-rrule) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20215%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT AND BSD-3-Clause AND Unicode-DFS-2016](https://img.shields.io/badge/licence-MIT%20AND%20BSD--3--Clause%20AND%20Unicode--DFS--2016-blue?style=flat)](#status-and-licence)
 <!-- /kit:badges -->
 
 Rust port of [`rlanvin/php-rrule`](https://github.com/rlanvin/php-rrule): RFC 5545 recurrence rules (`RRule`), recurrence sets (`RSet`), localized human-readable descriptions in all 18 upstream locales, and Laravel for Rust validation rules with bounded resource limits for untrusted inputs.
@@ -58,7 +58,7 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 
 - **No `clearCache()` (`rrule.clear_cache`):** PHP caches every iterated occurrence inside the object until `clearCache()` is called. Rust `RRule` and `RSet` are immutable, `Send + Sync`, and iterate lazily in bounded memory without an unbounded internal cache.
 - **No C ICU / `use_intl` date formatter (`rrule.human_readable_use_intl`):** The core crate stays free of C ICU bindings. By default `human_readable` formats dates as `YYYY-MM-DD HH:MM:SS` (`HH:MM:SS` when `start_time_only` is set), matching PHP's `use_intl = false`. Pass `HumanReadableOptions::date_formatter` for locale-specific date formatting.
-- **In-memory `LocaleCatalog` instead of `custom_path` (`rrule.human_readable_custom_path`):** Instead of including `.php` files from a filesystem path, Rust takes an in-memory `LocaleCatalog` with strict locale-tag validation, preventing path traversal and arbitrary code execution.
+- **In-memory `LocaleCatalog` instead of `custom_path` (`rrule.human_readable_custom_path`):** Rust takes an in-memory `LocaleCatalog` overlay with strict locale-tag validation; the package never loads locale files from disk.
 - **Bounded resource limits:** Parsing and expansion enforce `Limits` (`max_input_bytes`, `max_lines`, `max_list_items`, `max_timeset_size`, `max_occurrences`, `max_steps`, `min_year..=max_year`) and deduplicate `BYHOUR`/`BYMINUTE`/`BYSECOND` lists to protect applications from untrusted inputs. See [docs/security.md](docs/security.md).
 
 ## Installation and configuration
@@ -100,6 +100,13 @@ sure, open an issue first.
 
 ## Status and licence
 
-Maintenance status: active. MIT licensed, see [LICENSE](LICENSE).
+Maintenance status: active.
+
+<!-- kit:licence -->
+Licence: `MIT AND BSD-3-Clause AND Unicode-DFS-2016`. The [MIT licence](LICENSE) covers the code.
+
+- `laravel-rust-rrule`: `MIT AND BSD-3-Clause AND Unicode-DFS-2016`. See [NOTICE](https://github.com/bowerbird-si/laravel-rust-rrule/blob/main/crates/laravel-rust-rrule/NOTICE) and [LICENSES/](https://github.com/bowerbird-si/laravel-rust-rrule/tree/main/crates/laravel-rust-rrule/LICENSES/) for bundled data.
+- `laravel-rust-rrule-core`: `MIT AND BSD-3-Clause AND Unicode-DFS-2016`. See [NOTICE](https://github.com/bowerbird-si/laravel-rust-rrule/blob/main/crates/laravel-rust-rrule-core/NOTICE) and [LICENSES/](https://github.com/bowerbird-si/laravel-rust-rrule/tree/main/crates/laravel-rust-rrule-core/LICENSES/) for bundled data.
+<!-- /kit:licence -->
 
 Community package, not affiliated with Laravel.

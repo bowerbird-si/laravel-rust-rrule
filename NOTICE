@@ -1,13 +1,14 @@
 laravel-rust-rrule
-Copyright (c) 2026 Bowerbird SI. MIT License (see LICENSE).
+Copyright (c) 2026 Bowerbird SI. MIT License (see LICENSE and LICENSES/MIT.txt).
 
-This software reproduces the behaviour of, and includes code translated from, the following project.
-That code remains under the project's licence, whose notice follows.
+This software reproduces the behaviour of, and includes code translated from, the following projects.
+Their code and data remain under their respective licences, whose notices follow (full texts in
+LICENSES/MIT.txt, LICENSES/BSD-3-Clause.txt, and LICENSES/Unicode-DFS-2016.txt).
 
 --------------------------------------------------------------------------------
 rlanvin/php-rrule v3.0.0
 https://github.com/rlanvin/php-rrule
-Licence: MIT
+Licence: MIT (LICENSES/MIT.txt)
 
 The MIT License (MIT)
 
@@ -31,8 +32,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-------------------------
-Based on python-dateutil. LICENSE:
+--------------------------------------------------------------------------------
+python-dateutil (recurrence expansion algorithm, via rlanvin/php-rrule)
+https://github.com/dateutil/dateutil
+Licence: BSD-3-Clause (LICENSES/BSD-3-Clause.txt)
 
 dateutil - Extensions to the standard Python datetime module.
 
@@ -67,10 +70,26 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 --------------------------------------------------------------------------------
-Unicode CLDR common/supplemental/windowsZones.xml
-https://github.com/unicode-org/cldr (via rlanvin/php-rrule src/tzdata/windows.php,
-generated 2019-09-01 from Unicode CLDR windowsZones.xml, territory="001")
-Licence: Unicode-DFS-2016 (https://www.unicode.org/license.txt)
+Unicode CLDR (Windows timezone mappings, territory="001")
+https://github.com/unicode-org/cldr
+Commit: c189dae0638d80776d7e900dec8574c894abe0fb
+Source: common/supplemental/windowsZones.xml (via rlanvin/php-rrule v3.0.0 src/tzdata/windows.php)
+Licence: Unicode-DFS-2016 (LICENSES/Unicode-DFS-2016.txt)
+
+UNICODE, INC. LICENSE AGREEMENT - DATA FILES AND SOFTWARE
+
+See Terms of Use for definitions of Unicode Inc.'s
+Data Files and Software.
+
+NOTICE TO USER: Carefully read the following legal agreement.
+BY DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING UNICODE INC.'S
+DATA FILES ("DATA FILES"), AND/OR SOFTWARE ("SOFTWARE"),
+YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT.
+IF YOU DO NOT AGREE, DO NOT DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE
+THE DATA FILES OR SOFTWARE.
+
+COPYRIGHT AND PERMISSION NOTICE
 
 Copyright © 1991-2019 Unicode, Inc. All rights reserved.
 Distributed under the Terms of Use in https://www.unicode.org/copyright.html.
