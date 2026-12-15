@@ -1,0 +1,136 @@
+{
+  "cases": [
+    {
+      "id": "expand-yearly-leap-day",
+      "op": "expand",
+      "parts": { "FREQ": "YEARLY", "DTSTART": "2000-02-29 00:00:00", "COUNT": 4 }
+    },
+    {
+      "id": "expand-yearly-leap-day-skips-2100",
+      "op": "expand",
+      "parts": { "FREQ": "YEARLY", "DTSTART": "2096-02-29 00:00:00", "COUNT": 3 }
+    },
+    {
+      "id": "expand-yearly-byyearday-positive-and-negative",
+      "op": "expand",
+      "parts": { "FREQ": "YEARLY", "BYYEARDAY": [1, 60, -1], "DTSTART": "1999-01-01 09:00:00", "COUNT": 6 }
+    },
+    {
+      "id": "expand-yearly-byyearday-366-and-neg366",
+      "op": "expand",
+      "parts": { "FREQ": "YEARLY", "BYYEARDAY": [-366, 366], "DTSTART": "1999-01-01 00:00:00", "COUNT": 4 }
+    },
+    {
+      "id": "expand-yearly-byweekno-1-cross-year",
+      "op": "expand",
+      "parts": { "FREQ": "YEARLY", "BYWEEKNO": 1, "BYDAY": "MO", "DTSTART": "1997-09-02 00:00:00", "COUNT": 4 }
+    },
+    {
+      "id": "expand-yearly-byweekno-52-53-neg1",
+      "op": "expand",
+      "parts": { "FREQ": "YEARLY", "BYWEEKNO": [52, 53, -1], "BYDAY": "SU", "DTSTART": "1997-09-02 00:00:00", "COUNT": 6 }
+    },
+    {
+      "id": "expand-yearly-byday-nth-with-bymonth",
+      "op": "expand",
+      "parts": { "FREQ": "YEARLY", "BYMONTH": [1, 3], "BYDAY": ["3TU", "-3TH"], "DTSTART": "1997-09-02 00:00:00", "COUNT": 4 }
+    },
+    {
+      "id": "expand-yearly-byday-nth-without-bymonth",
+      "op": "expand",
+      "parts": { "FREQ": "YEARLY", "BYDAY": ["1TU", "-1TH"], "DTSTART": "1997-09-02 00:00:00", "COUNT": 4 }
+    },
+    {
+      "id": "expand-monthly-jan31-skips-short-months",
+      "op": "expand",
+      "parts": { "FREQ": "MONTHLY", "DTSTART": "2026-01-31 12:00:00", "COUNT": 5 }
+    },
+    {
+      "id": "expand-monthly-negative-bymonthday-and-positive",
+      "op": "expand",
+      "parts": { "FREQ": "MONTHLY", "BYMONTHDAY": [-1, 1], "DTSTART": "2024-01-15 09:00:00", "COUNT": 6 }
+    },
+    {
+      "id": "expand-monthly-bysetpos-multiple-and-negative",
+      "op": "expand",
+      "parts": { "FREQ": "MONTHLY", "BYDAY": "MO,TU,WE,TH,FR", "BYSETPOS": [1, -1], "DTSTART": "2026-01-01 09:00:00", "COUNT": 6 }
+    },
+    {
+      "id": "expand-weekly-wkst-comparison-we",
+      "op": "expand",
+      "parts": { "FREQ": "WEEKLY", "INTERVAL": 2, "WKST": "WE", "BYDAY": "MO,TU,TH", "DTSTART": "2026-01-01 09:00:00", "COUNT": 6 }
+    },
+    {
+      "id": "expand-daily-byhour-byminute-bysecond",
+      "op": "expand",
+      "parts": { "FREQ": "DAILY", "BYHOUR": [9, 17], "BYMINUTE": [0, 30], "BYSECOND": [0, 45], "DTSTART": "2026-01-01 09:30:00", "COUNT": 8 }
+    },
+    {
+      "id": "expand-hourly-interval-and-byhour-byminute",
+      "op": "expand",
+      "parts": { "FREQ": "HOURLY", "INTERVAL": 2, "BYHOUR": [8, 10, 14, 16], "BYMINUTE": [15, 45], "DTSTART": "2026-01-01 08:00:00", "COUNT": 8 }
+    },
+    {
+      "id": "expand-minutely-interval-and-bysecond",
+      "op": "expand",
+      "parts": { "FREQ": "MINUTELY", "INTERVAL": 15, "BYHOUR": [9, 10], "BYMINUTE": [0, 30], "BYSECOND": [0, 30], "DTSTART": "2026-01-01 09:00:00", "COUNT": 8 }
+    },
+    {
+      "id": "expand-secondly-interval-and-filters",
+      "op": "expand",
+      "parts": { "FREQ": "SECONDLY", "INTERVAL": 20, "BYSECOND": [0, 20, 40], "DTSTART": "2026-01-01 09:00:00", "COUNT": 6 }
+    },
+    {
+      "id": "expand-dst-spring-forward-ny",
+      "op": "expand",
+      "parts": {
+        "FREQ": "DAILY",
+        "COUNT": 4,
+        "DTSTART": { "datetime": "2026-03-07 02:30:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "expand-dst-fall-back-ny",
+      "op": "expand",
+      "parts": {
+        "FREQ": "DAILY",
+        "COUNT": 4,
+        "DTSTART": { "datetime": "2026-10-31 01:30:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "expand-dst-paris-spring-forward",
+      "op": "expand",
+      "parts": {
+        "FREQ": "DAILY",
+        "COUNT": 4,
+        "DTSTART": { "datetime": "2026-03-28 09:00:00", "tz": "Europe/Paris" }
+      }
+    },
+    {
+      "id": "expand-impossible-feb-30",
+      "op": "expand",
+      "parts": { "FREQ": "YEARLY", "BYMONTH": 2, "BYMONTHDAY": 30, "DTSTART": "2026-01-01 00:00:00", "COUNT": 5 }
+    },
+    {
+      "id": "expand-impossible-non-leap-interval-4",
+      "op": "expand",
+      "parts": { "FREQ": "YEARLY", "INTERVAL": 4, "BYMONTH": 2, "BYMONTHDAY": 29, "DTSTART": "2001-01-01 00:00:00", "COUNT": 5 }
+    },
+    {
+      "id": "expand-impossible-april-31",
+      "op": "expand",
+      "parts": { "FREQ": "MONTHLY", "BYMONTH": 4, "BYMONTHDAY": 31, "DTSTART": "2026-01-01 00:00:00", "COUNT": 5 }
+    },
+    {
+      "id": "expand-impossible-bysetpos-out-of-range",
+      "op": "expand",
+      "parts": { "FREQ": "DAILY", "BYDAY": "MO", "BYSETPOS": 5, "DTSTART": "2026-01-01 00:00:00", "COUNT": 5 }
+    },
+    {
+      "id": "expand-until-before-dtstart-empty",
+      "op": "expand",
+      "parts": { "FREQ": "DAILY", "DTSTART": "2026-01-10 09:00:00", "UNTIL": "2026-01-05 09:00:00" }
+    }
+  ]
+}

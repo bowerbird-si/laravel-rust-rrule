@@ -1,0 +1,33 @@
+[package]
+name = "laravel-rust-rrule-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+laravel-rust-rrule-core = { path = "../crates/laravel-rust-rrule-core" }
+
+[[bin]]
+name = "parse_rrule"
+path = "fuzz_targets/parse_rrule.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_rset"
+path = "fuzz_targets/parse_rset.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "human_readable"
+path = "fuzz_targets/human_readable.rs"
+test = false
+doc = false
+bench = false

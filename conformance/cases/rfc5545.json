@@ -1,0 +1,440 @@
+{
+  "provenance": "Recurrence rule examples from IETF RFC 5545 Section 3.8.5.3 (Internet Calendaring and Scheduling Core Object Specification, September 2009, B. Desruisseaux, Ed.), executed against rlanvin/php-rrule v3.0.0.",
+  "cases": [
+    {
+      "id": "rfc5545-daily-10-occurrences",
+      "op": "expand",
+      "parts": {
+        "FREQ": "DAILY",
+        "COUNT": 10,
+        "DTSTART": { "datetime": "1997-09-02 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-daily-until-dec-24-1997",
+      "op": "expand",
+      "parts": {
+        "FREQ": "DAILY",
+        "DTSTART": { "datetime": "1997-09-02 09:00:00", "tz": "America/New_York" },
+        "UNTIL": { "datetime": "1997-12-24 00:00:00", "tz": "UTC" }
+      }
+    },
+    {
+      "id": "rfc5545-every-other-day-forever-bounded",
+      "op": "expand",
+      "parts": {
+        "FREQ": "DAILY",
+        "INTERVAL": 2,
+        "DTSTART": { "datetime": "1997-09-02 09:00:00", "tz": "America/New_York" }
+      },
+      "limit": 10
+    },
+    {
+      "id": "rfc5545-every-10-days-5-occurrences",
+      "op": "expand",
+      "parts": {
+        "FREQ": "DAILY",
+        "INTERVAL": 10,
+        "COUNT": 5,
+        "DTSTART": { "datetime": "1997-09-02 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-every-day-in-january-3-years-yearly",
+      "op": "expand",
+      "parts": {
+        "FREQ": "YEARLY",
+        "BYMONTH": 1,
+        "BYDAY": "MO,TU,WE,TH,FR,SA,SU",
+        "DTSTART": { "datetime": "1998-01-01 09:00:00", "tz": "America/New_York" },
+        "UNTIL": { "datetime": "2000-01-31 14:00:00", "tz": "UTC" }
+      }
+    },
+    {
+      "id": "rfc5545-every-day-in-january-3-years-daily",
+      "op": "expand",
+      "parts": {
+        "FREQ": "DAILY",
+        "BYMONTH": 1,
+        "DTSTART": { "datetime": "1998-01-01 09:00:00", "tz": "America/New_York" },
+        "UNTIL": { "datetime": "2000-01-31 14:00:00", "tz": "UTC" }
+      }
+    },
+    {
+      "id": "rfc5545-weekly-10-occurrences",
+      "op": "expand",
+      "parts": {
+        "FREQ": "WEEKLY",
+        "COUNT": 10,
+        "DTSTART": { "datetime": "1997-09-02 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-weekly-until-dec-24-1997",
+      "op": "expand",
+      "parts": {
+        "FREQ": "WEEKLY",
+        "DTSTART": { "datetime": "1997-09-02 09:00:00", "tz": "America/New_York" },
+        "UNTIL": { "datetime": "1997-12-24 00:00:00", "tz": "UTC" }
+      }
+    },
+    {
+      "id": "rfc5545-every-other-week-bounded",
+      "op": "expand",
+      "parts": {
+        "FREQ": "WEEKLY",
+        "INTERVAL": 2,
+        "WKST": "SU",
+        "DTSTART": { "datetime": "1997-09-02 09:00:00", "tz": "America/New_York" }
+      },
+      "limit": 8
+    },
+    {
+      "id": "rfc5545-weekly-tu-th-5-weeks-until",
+      "op": "expand",
+      "parts": {
+        "FREQ": "WEEKLY",
+        "WKST": "SU",
+        "BYDAY": "TU,TH",
+        "DTSTART": { "datetime": "1997-09-02 09:00:00", "tz": "America/New_York" },
+        "UNTIL": { "datetime": "1997-10-07 00:00:00", "tz": "UTC" }
+      }
+    },
+    {
+      "id": "rfc5545-weekly-tu-th-10-occurrences",
+      "op": "expand",
+      "parts": {
+        "FREQ": "WEEKLY",
+        "COUNT": 10,
+        "WKST": "SU",
+        "BYDAY": "TU,TH",
+        "DTSTART": { "datetime": "1997-09-02 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-every-other-week-mo-we-fr-until",
+      "op": "expand",
+      "parts": {
+        "FREQ": "WEEKLY",
+        "INTERVAL": 2,
+        "WKST": "SU",
+        "BYDAY": "MO,WE,FR",
+        "DTSTART": { "datetime": "1997-09-02 09:00:00", "tz": "America/New_York" },
+        "UNTIL": { "datetime": "1997-12-24 00:00:00", "tz": "UTC" }
+      }
+    },
+    {
+      "id": "rfc5545-every-other-week-tu-th-8-occurrences",
+      "op": "expand",
+      "parts": {
+        "FREQ": "WEEKLY",
+        "INTERVAL": 2,
+        "COUNT": 8,
+        "WKST": "SU",
+        "BYDAY": "TU,TH",
+        "DTSTART": { "datetime": "1997-09-02 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-monthly-1st-friday-10-occurrences",
+      "op": "expand",
+      "parts": {
+        "FREQ": "MONTHLY",
+        "COUNT": 10,
+        "BYDAY": "1FR",
+        "DTSTART": { "datetime": "1997-09-05 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-monthly-1st-friday-until",
+      "op": "expand",
+      "parts": {
+        "FREQ": "MONTHLY",
+        "BYDAY": "1FR",
+        "DTSTART": { "datetime": "1997-09-05 09:00:00", "tz": "America/New_York" },
+        "UNTIL": { "datetime": "1997-12-24 00:00:00", "tz": "UTC" }
+      }
+    },
+    {
+      "id": "rfc5545-every-other-month-1st-and-last-sunday",
+      "op": "expand",
+      "parts": {
+        "FREQ": "MONTHLY",
+        "INTERVAL": 2,
+        "COUNT": 10,
+        "BYDAY": "1SU,-1SU",
+        "DTSTART": { "datetime": "1997-09-07 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-monthly-second-to-last-monday",
+      "op": "expand",
+      "parts": {
+        "FREQ": "MONTHLY",
+        "COUNT": 6,
+        "BYDAY": "-2MO",
+        "DTSTART": { "datetime": "1997-09-22 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-monthly-third-to-last-day",
+      "op": "expand",
+      "parts": {
+        "FREQ": "MONTHLY",
+        "COUNT": 6,
+        "BYMONTHDAY": -3,
+        "DTSTART": { "datetime": "1997-09-28 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-monthly-2nd-and-15th",
+      "op": "expand",
+      "parts": {
+        "FREQ": "MONTHLY",
+        "COUNT": 10,
+        "BYMONTHDAY": "2,15",
+        "DTSTART": { "datetime": "1997-09-02 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-monthly-1st-and-last-day",
+      "op": "expand",
+      "parts": {
+        "FREQ": "MONTHLY",
+        "COUNT": 10,
+        "BYMONTHDAY": "1,-1",
+        "DTSTART": { "datetime": "1997-09-30 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-every-18-months-10th-thru-15th",
+      "op": "expand",
+      "parts": {
+        "FREQ": "MONTHLY",
+        "INTERVAL": 18,
+        "COUNT": 10,
+        "BYMONTHDAY": [10, 11, 12, 13, 14, 15],
+        "DTSTART": { "datetime": "1997-09-10 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-every-tuesday-every-other-month",
+      "op": "expand",
+      "parts": {
+        "FREQ": "MONTHLY",
+        "INTERVAL": 2,
+        "BYDAY": "TU",
+        "DTSTART": { "datetime": "1997-09-02 09:00:00", "tz": "America/New_York" }
+      },
+      "limit": 10
+    },
+    {
+      "id": "rfc5545-yearly-june-and-july",
+      "op": "expand",
+      "parts": {
+        "FREQ": "YEARLY",
+        "COUNT": 10,
+        "BYMONTH": "6,7",
+        "DTSTART": { "datetime": "1997-06-10 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-every-other-year-jan-feb-mar",
+      "op": "expand",
+      "parts": {
+        "FREQ": "YEARLY",
+        "INTERVAL": 2,
+        "COUNT": 10,
+        "BYMONTH": "1,2,3",
+        "DTSTART": { "datetime": "1997-03-10 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-every-3rd-year-byyearday-1-100-200",
+      "op": "expand",
+      "parts": {
+        "FREQ": "YEARLY",
+        "INTERVAL": 3,
+        "COUNT": 10,
+        "BYYEARDAY": "1,100,200",
+        "DTSTART": { "datetime": "1997-01-01 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-yearly-20th-monday",
+      "op": "expand",
+      "parts": {
+        "FREQ": "YEARLY",
+        "COUNT": 3,
+        "BYDAY": "20MO",
+        "DTSTART": { "datetime": "1997-05-19 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-yearly-week-20-monday",
+      "op": "expand",
+      "parts": {
+        "FREQ": "YEARLY",
+        "COUNT": 3,
+        "BYWEEKNO": 20,
+        "BYDAY": "MO",
+        "DTSTART": { "datetime": "1997-05-12 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-every-thursday-in-march",
+      "op": "expand",
+      "parts": {
+        "FREQ": "YEARLY",
+        "BYMONTH": 3,
+        "BYDAY": "TH",
+        "DTSTART": { "datetime": "1997-03-13 09:00:00", "tz": "America/New_York" }
+      },
+      "limit": 11
+    },
+    {
+      "id": "rfc5545-every-thursday-jun-jul-aug",
+      "op": "expand",
+      "parts": {
+        "FREQ": "YEARLY",
+        "BYDAY": "TH",
+        "BYMONTH": [6, 7, 8],
+        "DTSTART": { "datetime": "1997-06-05 09:00:00", "tz": "America/New_York" }
+      },
+      "limit": 15
+    },
+    {
+      "id": "rfc5545-every-friday-the-13th",
+      "op": "expand",
+      "parts": {
+        "FREQ": "MONTHLY",
+        "BYDAY": "FR",
+        "BYMONTHDAY": 13,
+        "DTSTART": { "datetime": "1997-09-02 09:00:00", "tz": "America/New_York" }
+      },
+      "limit": 5
+    },
+    {
+      "id": "rfc5545-first-saturday-after-first-sunday",
+      "op": "expand",
+      "parts": {
+        "FREQ": "MONTHLY",
+        "BYDAY": "SA",
+        "BYMONTHDAY": [7, 8, 9, 10, 11, 12, 13],
+        "DTSTART": { "datetime": "1997-09-13 09:00:00", "tz": "America/New_York" }
+      },
+      "limit": 10
+    },
+    {
+      "id": "rfc5545-us-presidential-election-day",
+      "op": "expand",
+      "parts": {
+        "FREQ": "YEARLY",
+        "INTERVAL": 4,
+        "BYMONTH": 11,
+        "BYDAY": "TU",
+        "BYMONTHDAY": [2, 3, 4, 5, 6, 7, 8],
+        "DTSTART": { "datetime": "1996-11-05 09:00:00", "tz": "America/New_York" }
+      },
+      "limit": 4
+    },
+    {
+      "id": "rfc5545-3rd-instance-tu-we-th",
+      "op": "expand",
+      "parts": {
+        "FREQ": "MONTHLY",
+        "COUNT": 3,
+        "BYDAY": "TU,WE,TH",
+        "BYSETPOS": 3,
+        "DTSTART": { "datetime": "1997-09-04 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-2nd-to-last-weekday-of-month",
+      "op": "expand",
+      "parts": {
+        "FREQ": "MONTHLY",
+        "BYDAY": "MO,TU,WE,TH,FR",
+        "BYSETPOS": -2,
+        "DTSTART": { "datetime": "1997-09-29 09:00:00", "tz": "America/New_York" }
+      },
+      "limit": 7
+    },
+    {
+      "id": "rfc5545-every-3-hours-9am-to-5pm",
+      "op": "expand",
+      "parts": {
+        "FREQ": "HOURLY",
+        "INTERVAL": 3,
+        "DTSTART": { "datetime": "1997-09-02 09:00:00", "tz": "America/New_York" },
+        "UNTIL": { "datetime": "1997-09-02 21:00:00", "tz": "UTC" }
+      }
+    },
+    {
+      "id": "rfc5545-every-15-minutes-6-occurrences",
+      "op": "expand",
+      "parts": {
+        "FREQ": "MINUTELY",
+        "INTERVAL": 15,
+        "COUNT": 6,
+        "DTSTART": { "datetime": "1997-09-02 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-every-90-minutes-4-occurrences",
+      "op": "expand",
+      "parts": {
+        "FREQ": "MINUTELY",
+        "INTERVAL": 90,
+        "COUNT": 4,
+        "DTSTART": { "datetime": "1997-09-02 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-every-20-minutes-9am-to-440pm",
+      "op": "expand",
+      "parts": {
+        "FREQ": "MINUTELY",
+        "INTERVAL": 20,
+        "COUNT": 48,
+        "BYHOUR": [9, 10, 11, 12, 13, 14, 15, 16],
+        "BYMINUTE": "0,20,40",
+        "DTSTART": { "datetime": "1997-09-02 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-wkst-monday-vs-sunday-mo",
+      "op": "expand",
+      "parts": {
+        "FREQ": "WEEKLY",
+        "INTERVAL": 2,
+        "COUNT": 4,
+        "BYDAY": "TU,SU",
+        "WKST": "MO",
+        "DTSTART": { "datetime": "1997-08-05 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-wkst-monday-vs-sunday-su",
+      "op": "expand",
+      "parts": {
+        "FREQ": "WEEKLY",
+        "INTERVAL": 2,
+        "COUNT": 4,
+        "BYDAY": "TU,SU",
+        "WKST": "SU",
+        "DTSTART": { "datetime": "1997-08-05 09:00:00", "tz": "America/New_York" }
+      }
+    },
+    {
+      "id": "rfc5545-monthly-15th-and-30th-skipping-feb",
+      "op": "expand",
+      "parts": {
+        "FREQ": "MONTHLY",
+        "BYMONTHDAY": "15,30",
+        "COUNT": 5,
+        "DTSTART": { "datetime": "2007-01-15 09:00:00", "tz": "America/New_York" }
+      }
+    }
+  ]
+}

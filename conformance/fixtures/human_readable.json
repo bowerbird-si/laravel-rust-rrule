@@ -1,0 +1,250 @@
+{
+    "generated_by": {
+        "generator": "conformance/php/generate.php",
+        "php": "8.5",
+        "packages": {
+            "rlanvin/php-rrule": "v3.0.0"
+        }
+    },
+    "group": "human_readable",
+    "cases": [
+        {
+            "id": "hr-en-daily-until",
+            "out": {
+                "ok": true,
+                "text": "daily, starting from 2026-01-01 09:00:00, until 2026-01-10 09:00:00"
+            }
+        },
+        {
+            "id": "hr-en-weekly-interval-2-count-1",
+            "out": {
+                "ok": true,
+                "text": "every other week, starting from 2026-01-01 09:00:00, one time"
+            }
+        },
+        {
+            "id": "hr-en-infinite-explicit-and-implicit",
+            "out": {
+                "ok": true,
+                "text": "every 3 months, starting from 2026-01-01 09:00:00, forever"
+            }
+        },
+        {
+            "id": "hr-en-options-no-start-no-until",
+            "out": {
+                "ok": true,
+                "text": "daily"
+            }
+        },
+        {
+            "id": "hr-en-start-time-only-daily",
+            "out": {
+                "ok": true,
+                "text": "monthly on the 2nd of the month at 16:15:00"
+            }
+        },
+        {
+            "id": "hr-en-start-time-only-hourly",
+            "out": {
+                "ok": true,
+                "text": "every 7 hours starting at 06:30:00"
+            }
+        },
+        {
+            "id": "hr-en-custom-date-formatter",
+            "out": {
+                "ok": true,
+                "text": "daily, starting from 2026-01-01, until 2026-01-10"
+            }
+        },
+        {
+            "id": "hr-en-yearly-bymonth-byday-nth-switches-to-month",
+            "out": {
+                "ok": true,
+                "text": "yearly on the second Tuesday and the last Friday of the month in March, June and September"
+            }
+        },
+        {
+            "id": "hr-en-yearly-byday-nth-without-bymonth",
+            "out": {
+                "ok": true,
+                "text": "yearly on the 6th Wednesday of the year"
+            }
+        },
+        {
+            "id": "hr-en-bymonthday-pos-and-neg",
+            "out": {
+                "ok": true,
+                "text": "monthly on the 1st and the 15th of the month and on the last day and the penultimate day of the month"
+            }
+        },
+        {
+            "id": "hr-en-byweekno-byyearday-bysetpos",
+            "out": {
+                "ok": true,
+                "text": "yearly on weeks number 1 and 20 on the first and the last days of the year, but only the first and the penultimate instance of this set"
+            }
+        },
+        {
+            "id": "hr-en-byhour-byminute-bysecond",
+            "out": {
+                "ok": true,
+                "text": "daily at 9h and 17h at minutes 0 and 30 at seconds 0 and 45, 10 times"
+            }
+        },
+        {
+            "id": "hr-region-fallback-en-ie",
+            "out": {
+                "ok": true,
+                "text": "daily, starting from 2026-01-01 09:00:00, 3 times"
+            }
+        },
+        {
+            "id": "hr-unknown-locale-fallback-fr",
+            "out": {
+                "ok": true,
+                "text": "tous les jours, à partir du 2026-01-01 09:00:00, 3 fois"
+            }
+        },
+        {
+            "id": "hr-unknown-locale-no-fallback-fails",
+            "out": {
+                "ok": false,
+                "error_class": "RuntimeException"
+            }
+        },
+        {
+            "id": "hr-locale-bn",
+            "out": {
+                "ok": true,
+                "text": "প্রতি 2 বছর সোমবার এবং শুক্রবার দিনে জানুয়ারি এবং জুন মাসে, শুরু 2026-01-01 09:00:00 থেকে, 5 বার"
+            }
+        },
+        {
+            "id": "hr-locale-cz",
+            "out": {
+                "ok": true,
+                "text": "každé 2 roky v pondělí a pátek v leden a červen, počínaje 2026-01-01 09:00:00, 5x"
+            }
+        },
+        {
+            "id": "hr-locale-da",
+            "out": {
+                "ok": true,
+                "text": "hver 2 år på Mandag og Fredag i Januar og Juni, begyndende fra 2026-01-01 09:00:00, 5 gange"
+            }
+        },
+        {
+            "id": "hr-locale-de",
+            "out": {
+                "ok": true,
+                "text": "Alle 2 Jahre am Montag und Freitag im Januar und Juni, ab dem 2026-01-01 09:00:00, 5 Mal insgesamt"
+            }
+        },
+        {
+            "id": "hr-locale-el",
+            "out": {
+                "ok": true,
+                "text": "κάθε 2 χρόνια την Δευτέρα και Παρασκευή τον Ιανουάριος και Ιούνιος, ξεκινώντας από 2026-01-01 09:00:00, 5 φορές"
+            }
+        },
+        {
+            "id": "hr-locale-es",
+            "out": {
+                "ok": true,
+                "text": "cada 2 años en Lunes y Viernes en Enero y Junio, empezando desde 2026-01-01 09:00:00, 5 veces"
+            }
+        },
+        {
+            "id": "hr-locale-fa",
+            "out": {
+                "ok": true,
+                "text": "هر 2 سال در دوشنبه وجمعه در January وJune, از 2026-01-01 09:00:00, 5 بار"
+            }
+        },
+        {
+            "id": "hr-locale-fi",
+            "out": {
+                "ok": true,
+                "text": "joka toinen vuosi maanantaina ja perjantaina tammikuussa ja kesäkuussa, alkaen 2026-01-01 09:00:00, 5 kertaa"
+            }
+        },
+        {
+            "id": "hr-locale-fr",
+            "out": {
+                "ok": true,
+                "text": "un an sur deux le lundi et vendredi en janvier et juin, à partir du 2026-01-01 09:00:00, 5 fois"
+            }
+        },
+        {
+            "id": "hr-locale-he-shortened-weekdays",
+            "out": {
+                "ok": true,
+                "text": "כל שבוע בימים ראשון, שלישי וחמישי, החל מ2026-01-01 09:00:00, 5 פעמים"
+            }
+        },
+        {
+            "id": "hr-locale-he-single-weekday",
+            "out": {
+                "ok": true,
+                "text": "כל שבוע ביום ב', החל מ2026-01-01 09:00:00, 5 פעמים"
+            }
+        },
+        {
+            "id": "hr-locale-it",
+            "out": {
+                "ok": true,
+                "text": "ogni 2 anni il Lunedì e Venerdì in Gennaio e Giugno, a partire dal 2026-01-01 09:00:00, 5 volte"
+            }
+        },
+        {
+            "id": "hr-locale-ja",
+            "out": {
+                "ok": true,
+                "text": "2 年ごと 月曜日 かつ 金曜日 1月 かつ 6月, 2026-01-01 09:00:00 から, 5 回"
+            }
+        },
+        {
+            "id": "hr-locale-ja-start-time-only",
+            "out": {
+                "ok": true,
+                "text": "毎日, 3 回"
+            }
+        },
+        {
+            "id": "hr-locale-nl",
+            "out": {
+                "ok": true,
+                "text": "elke 2 jaar op maandag en vrijdag in januari en juni, wordt gestart vanaf 2026-01-01 09:00:00, 5 keren"
+            }
+        },
+        {
+            "id": "hr-locale-pl",
+            "out": {
+                "ok": true,
+                "text": "co drugi rok w Poniedziałek i Piątek w Styczeń i Czerwiec, zaczynając od 2026-01-01 09:00:00, 5 razy"
+            }
+        },
+        {
+            "id": "hr-locale-pt",
+            "out": {
+                "ok": true,
+                "text": "cada 2 anos em Segunda-feira e Sexta-feira em Janeiro e Junho, começando de 2026-01-01 09:00:00, 5 vezes"
+            }
+        },
+        {
+            "id": "hr-locale-ru",
+            "out": {
+                "ok": true,
+                "text": "каждые 2 года в понедельник и пятница в январе и июне, начиная с 2026-01-01 09:00:00, 5 раз"
+            }
+        },
+        {
+            "id": "hr-locale-sv",
+            "out": {
+                "ok": true,
+                "text": "vartannat år på Måndag och Fredag i Januari och Juni, börjar 2026-01-01 09:00:00, 5 tillfällen"
+            }
+        }
+    ]
+}

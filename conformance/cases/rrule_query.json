@@ -1,0 +1,196 @@
+{
+  "cases": [
+    {
+      "id": "query-get-occurrences-finite",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "COUNT": 5, "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_occurrences" }
+    },
+    {
+      "id": "query-get-occurrences-with-limit",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_occurrences", "limit": 3 }
+    },
+    {
+      "id": "query-get-occurrences-infinite-without-limit-fails",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_occurrences" }
+    },
+    {
+      "id": "query-get-occurrences-negative-limit-fails",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "COUNT": 5, "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_occurrences", "limit": -1 }
+    },
+    {
+      "id": "query-between-both-bounds",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_occurrences_between", "begin": "2026-01-03 09:00:00", "end": "2026-01-06 09:00:00" }
+    },
+    {
+      "id": "query-between-begin-null",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_occurrences_between", "begin": null, "end": "2026-01-03 09:00:00" }
+    },
+    {
+      "id": "query-between-end-null-with-limit",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_occurrences_between", "begin": "2026-01-05 09:00:00", "end": null, "limit": 3 }
+    },
+    {
+      "id": "query-between-infinite-end-null-no-limit-fails",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_occurrences_between", "begin": "2026-01-05 09:00:00", "end": null }
+    },
+    {
+      "id": "query-after-exclusive",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "COUNT": 10, "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_occurrences_after", "date": "2026-01-03 09:00:00", "inclusive": false, "limit": 3 }
+    },
+    {
+      "id": "query-after-inclusive",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "COUNT": 10, "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_occurrences_after", "date": "2026-01-03 09:00:00", "inclusive": true, "limit": 3 }
+    },
+    {
+      "id": "query-nth-after",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "COUNT": 10, "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_nth_occurrence_after", "date": "2026-01-03 09:00:00", "index": 2 }
+    },
+    {
+      "id": "query-nth-after-out-of-range-null",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "COUNT": 5, "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_nth_occurrence_after", "date": "2026-01-03 09:00:00", "index": 10 }
+    },
+    {
+      "id": "query-nth-after-zero-fails",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "COUNT": 5, "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_nth_occurrence_after", "date": "2026-01-03 09:00:00", "index": 0 }
+    },
+    {
+      "id": "query-before-exclusive-with-limit",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_occurrences_before", "date": "2026-01-06 09:00:00", "inclusive": false, "limit": 2 }
+    },
+    {
+      "id": "query-before-inclusive-with-limit",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_occurrences_before", "date": "2026-01-06 09:00:00", "inclusive": true, "limit": 2 }
+    },
+    {
+      "id": "query-nth-before",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_nth_occurrence_before", "date": "2026-01-06 09:00:00", "index": 2 }
+    },
+    {
+      "id": "query-nth-before-out-of-range-null",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_nth_occurrence_before", "date": "2026-01-02 09:00:00", "index": 5 }
+    },
+    {
+      "id": "query-nth-from-zero-hit",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "COUNT": 10, "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_nth_occurrence_from", "date": "2026-01-04 09:00:00", "index": 0 }
+    },
+    {
+      "id": "query-nth-from-zero-miss",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "INTERVAL": 2, "COUNT": 10, "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_nth_occurrence_from", "date": "2026-01-02 09:00:00", "index": 0 }
+    },
+    {
+      "id": "query-nth-from-positive",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "COUNT": 10, "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_nth_occurrence_from", "date": "2026-01-04 09:00:00", "index": 3 }
+    },
+    {
+      "id": "query-nth-from-negative",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "COUNT": 10, "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "get_nth_occurrence_from", "date": "2026-01-04 09:00:00", "index": -2 }
+    },
+    {
+      "id": "query-occurs-at-algebraic-true",
+      "op": "rrule_query",
+      "parts": { "FREQ": "WEEKLY", "INTERVAL": 2, "BYDAY": "MO,FR", "DTSTART": "2026-01-02 09:00:00" },
+      "query": { "method": "occurs_at", "date": "2026-01-16 09:00:00" }
+    },
+    {
+      "id": "query-occurs-at-algebraic-false-wrong-interval",
+      "op": "rrule_query",
+      "parts": { "FREQ": "WEEKLY", "INTERVAL": 2, "BYDAY": "MO,FR", "DTSTART": "2026-01-02 09:00:00" },
+      "query": { "method": "occurs_at", "date": "2026-01-09 09:00:00" }
+    },
+    {
+      "id": "query-occurs-at-with-count-and-bysetpos",
+      "op": "rrule_query",
+      "parts": { "FREQ": "MONTHLY", "BYDAY": "MO,TU,WE,TH,FR", "BYSETPOS": -1, "COUNT": 3, "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "occurs_at", "date": "2026-02-27 09:00:00" }
+    },
+    {
+      "id": "query-occurs-at-beyond-count-false",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "COUNT": 3, "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "occurs_at", "date": "2026-01-05 09:00:00" }
+    },
+    {
+      "id": "query-occurs-at-cross-timezone-same-instant",
+      "op": "rrule_query",
+      "input": "DTSTART;TZID=America/New_York:20260101T090000\nRRULE:FREQ=DAILY;COUNT=5",
+      "query": { "method": "occurs_at", "date": { "datetime": "2026-01-03 14:00:00", "tz": "UTC" } }
+    },
+    {
+      "id": "query-count-finite",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "DTSTART": "2026-01-01 09:00:00", "UNTIL": "2026-01-07 09:00:00" },
+      "query": { "method": "count" }
+    },
+    {
+      "id": "query-count-infinite-fails",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "count" }
+    },
+    {
+      "id": "query-offset-get-hit",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "COUNT": 5, "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "offset_get", "offset": 3 }
+    },
+    {
+      "id": "query-offset-get-miss",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "COUNT": 5, "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "offset_get", "offset": 9 }
+    },
+    {
+      "id": "query-offset-exists-true",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "COUNT": 5, "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "offset_exists", "offset": 4 }
+    },
+    {
+      "id": "query-offset-exists-false",
+      "op": "rrule_query",
+      "parts": { "FREQ": "DAILY", "COUNT": 5, "DTSTART": "2026-01-01 09:00:00" },
+      "query": { "method": "offset_exists", "offset": 5 }
+    }
+  ]
+}

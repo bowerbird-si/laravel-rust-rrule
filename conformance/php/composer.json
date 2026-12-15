@@ -4,8 +4,8 @@
     "type": "project",
     "license": "MIT",
     "require": {
-        "php": "^8.4",
-        "rlanvin/php-rrule": "v3.0.0"
+        "php": "^8.5",
+        "rlanvin/php-rrule": "3.0.0"
     },
     "config": {
         "sort-packages": true

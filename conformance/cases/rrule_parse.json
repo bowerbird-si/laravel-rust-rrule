@@ -1,0 +1,347 @@
+{
+  "cases": [
+    {
+      "id": "parse-single-line-bare",
+      "op": "parse_rrule",
+      "input": "FREQ=DAILY;COUNT=3",
+      "dtstart": "2026-01-01 09:00:00",
+      "include_rule": true
+    },
+    {
+      "id": "parse-single-line-rrule-prefix",
+      "op": "parse_rrule",
+      "input": "RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=3",
+      "dtstart": "2026-01-01 09:00:00"
+    },
+    {
+      "id": "parse-single-line-exrule-prefix",
+      "op": "parse_rrule",
+      "input": "EXRULE:FREQ=DAILY;COUNT=2",
+      "dtstart": "2026-01-01 09:00:00"
+    },
+    {
+      "id": "parse-multiline-utc-dtstart-until",
+      "op": "parse_rrule",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;UNTIL=20260104T090000Z"
+    },
+    {
+      "id": "parse-multiline-tzid-dtstart-until",
+      "op": "parse_rrule",
+      "input": "DTSTART;TZID=America/New_York:20260101T090000\nRRULE:FREQ=DAILY;UNTIL=20260104T140000Z"
+    },
+    {
+      "id": "parse-multiline-date-only-dtstart-until",
+      "op": "parse_rrule",
+      "input": "DTSTART:20260101\nRRULE:FREQ=DAILY;UNTIL=20260103"
+    },
+    {
+      "id": "parse-multiline-localtime-dtstart-until",
+      "op": "parse_rrule",
+      "input": "DTSTART:20260101T090000\nRRULE:FREQ=DAILY;UNTIL=20260103T090000"
+    },
+    {
+      "id": "parse-windows-tzid-eastern",
+      "op": "parse_rrule",
+      "input": "DTSTART;TZID=Eastern Standard Time:20260101T090000\nRRULE:FREQ=DAILY;COUNT=2"
+    },
+    {
+      "id": "parse-windows-tzid-romance",
+      "op": "parse_rrule",
+      "input": "DTSTART;TZID=Romance Standard Time:20260701T100000\nRRULE:FREQ=DAILY;COUNT=2"
+    },
+    {
+      "id": "parse-nonrfc-dtstart-inside-rrule",
+      "op": "parse_rrule",
+      "input": "RRULE:DTSTART=20260101T090000Z;FREQ=DAILY;COUNT=2"
+    },
+    {
+      "id": "parse-array-lowercase-keys-and-defaults",
+      "op": "parse_rrule",
+      "parts": {
+        "freq": "monthly",
+        "interval": 1,
+        "wkst": "MO",
+        "count": 3,
+        "dtstart": "2026-01-15 10:30:00"
+      },
+      "include_rule": true
+    },
+    {
+      "id": "parse-array-numeric-freq-and-nondefault-wkst",
+      "op": "parse_rrule",
+      "parts": {
+        "FREQ": 3,
+        "INTERVAL": 2,
+        "WKST": "SU",
+        "BYDAY": ["TU", "TH"],
+        "COUNT": 4,
+        "DTSTART": "2026-01-06 08:00:00"
+      }
+    },
+    {
+      "id": "parse-array-fixed-offset-rfc-string-to-utc",
+      "op": "parse_rrule",
+      "parts": {
+        "FREQ": "DAILY",
+        "COUNT": 2,
+        "DTSTART": "2026-01-01T12:00:00+02:00"
+      }
+    },
+    {
+      "id": "parse-array-no-dtstart-rfc-string",
+      "op": "parse_rrule",
+      "parts": {
+        "FREQ": "DAILY",
+        "INTERVAL": 3,
+        "COUNT": 2
+      },
+      "skip_occurrences": true
+    },
+    {
+      "id": "parse-array-empty-bymonthday-with-weekly-allowed",
+      "op": "expand",
+      "parts": {
+        "FREQ": "WEEKLY",
+        "BYMONTHDAY": [],
+        "COUNT": 2,
+        "DTSTART": "2026-01-01 00:00:00"
+      }
+    },
+    {
+      "id": "create-from-rfc-single-rrule",
+      "op": "create_from_rfc_string",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=2"
+    },
+    {
+      "id": "create-from-rfc-force-rset",
+      "op": "create_from_rfc_string",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=2",
+      "force_rset": true
+    },
+    {
+      "id": "create-from-rfc-multiple-rrules-returns-rset",
+      "op": "create_from_rfc_string",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=2\nRRULE:FREQ=WEEKLY;COUNT=2"
+    },
+    {
+      "id": "create-from-rfc-with-exdate-returns-rset",
+      "op": "create_from_rfc_string",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=3\nEXDATE:20260102T090000Z"
+    },
+    {
+      "id": "create-from-rfc-with-rdate-returns-rset",
+      "op": "create_from_rfc_string",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=2\nRDATE:20260110T090000Z"
+    },
+    {
+      "id": "parse-date-iso-with-microseconds",
+      "op": "parse_date",
+      "input": "2023-04-27 12:13:14.567890"
+    },
+    {
+      "id": "parse-date-unix-timestamp",
+      "op": "parse_date",
+      "input": 1700000000
+    },
+    {
+      "id": "parse-date-rfc5545-utc",
+      "op": "parse_date",
+      "input": "20260115T083045Z"
+    },
+    {
+      "id": "parse-date-invalid",
+      "op": "parse_date",
+      "input": "not-a-date"
+    },
+    {
+      "id": "invalid-empty-array",
+      "op": "parse_rrule",
+      "parts": {}
+    },
+    {
+      "id": "invalid-unsupported-param",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "DAILY", "FOOBAR": "1" }
+    },
+    {
+      "id": "invalid-freq-string",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "DECADE" }
+    },
+    {
+      "id": "invalid-freq-int",
+      "op": "parse_rrule",
+      "parts": { "FREQ": 42 }
+    },
+    {
+      "id": "invalid-interval-zero",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "DAILY", "INTERVAL": 0 }
+    },
+    {
+      "id": "invalid-interval-negative",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "DAILY", "INTERVAL": -2 }
+    },
+    {
+      "id": "invalid-count-zero",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "DAILY", "COUNT": 0 }
+    },
+    {
+      "id": "invalid-count-negative",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "DAILY", "COUNT": -1 }
+    },
+    {
+      "id": "invalid-until-and-count-both",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "DAILY", "COUNT": 5, "UNTIL": "2026-01-10" }
+    },
+    {
+      "id": "invalid-wkst",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "DAILY", "WKST": "XX" }
+    },
+    {
+      "id": "invalid-byday-ordinal-on-daily",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "DAILY", "BYDAY": "1MO" }
+    },
+    {
+      "id": "invalid-byday-ordinal-on-weekly",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "WEEKLY", "BYDAY": "-1FR" }
+    },
+    {
+      "id": "invalid-byday-ordinal-on-yearly-with-byweekno",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "YEARLY", "BYWEEKNO": 20, "BYDAY": "1MO" }
+    },
+    {
+      "id": "invalid-byday-zero-ordinal",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "MONTHLY", "BYDAY": "0MO" }
+    },
+    {
+      "id": "invalid-byday-ordinal-out-of-range",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "YEARLY", "BYDAY": "54MO" }
+    },
+    {
+      "id": "invalid-bymonthday-on-weekly",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "WEEKLY", "BYMONTHDAY": 1 }
+    },
+    {
+      "id": "invalid-bymonthday-zero",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "MONTHLY", "BYMONTHDAY": 0 }
+    },
+    {
+      "id": "invalid-bymonthday-32",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "MONTHLY", "BYMONTHDAY": 32 }
+    },
+    {
+      "id": "invalid-byyearday-on-monthly",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "MONTHLY", "BYYEARDAY": 1 }
+    },
+    {
+      "id": "invalid-byyearday-on-daily",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "DAILY", "BYYEARDAY": 1 }
+    },
+    {
+      "id": "invalid-byyearday-367",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "YEARLY", "BYYEARDAY": 367 }
+    },
+    {
+      "id": "invalid-byweekno-on-daily",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "DAILY", "BYWEEKNO": 1 }
+    },
+    {
+      "id": "invalid-byweekno-54",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "YEARLY", "BYWEEKNO": 54 }
+    },
+    {
+      "id": "invalid-bymonth-13",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "YEARLY", "BYMONTH": 13 }
+    },
+    {
+      "id": "invalid-bysetpos-alone",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "DAILY", "BYSETPOS": 1 }
+    },
+    {
+      "id": "invalid-bysetpos-zero",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "MONTHLY", "BYDAY": "MO", "BYSETPOS": 0 }
+    },
+    {
+      "id": "invalid-byhour-24",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "DAILY", "BYHOUR": 24 }
+    },
+    {
+      "id": "invalid-byminute-60",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "DAILY", "BYMINUTE": 60 }
+    },
+    {
+      "id": "invalid-bysecond-61",
+      "op": "parse_rrule",
+      "parts": { "FREQ": "DAILY", "BYSECOND": 61 }
+    },
+    {
+      "id": "invalid-rfc-tzid-with-utc-z",
+      "op": "parse_rrule",
+      "input": "DTSTART;TZID=America/New_York:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=2"
+    },
+    {
+      "id": "invalid-rfc-tzid-without-time",
+      "op": "parse_rrule",
+      "input": "DTSTART;TZID=America/New_York:20260101\nRRULE:FREQ=DAILY;COUNT=2"
+    },
+    {
+      "id": "invalid-rfc-until-datetime-when-dtstart-date",
+      "op": "parse_rrule",
+      "input": "DTSTART:20260101\nRRULE:FREQ=DAILY;UNTIL=20260105T000000Z"
+    },
+    {
+      "id": "invalid-rfc-until-local-when-dtstart-utc",
+      "op": "parse_rrule",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;UNTIL=20260105T090000"
+    },
+    {
+      "id": "invalid-rfc-until-utc-when-dtstart-local",
+      "op": "parse_rrule",
+      "input": "DTSTART:20260101T090000\nRRULE:FREQ=DAILY;UNTIL=20260105T090000Z"
+    },
+    {
+      "id": "invalid-rfc-multiple-dtstart",
+      "op": "parse_rrule",
+      "input": "DTSTART:20260101T090000Z\nDTSTART:20260102T090000Z\nRRULE:FREQ=DAILY;COUNT=2"
+    },
+    {
+      "id": "invalid-rfc-multiple-rrule",
+      "op": "parse_rrule",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=2\nRRULE:FREQ=WEEKLY;COUNT=2"
+    },
+    {
+      "id": "invalid-rfc-malformed-pair",
+      "op": "parse_rrule",
+      "input": "RRULE:FREQ=DAILY;BROKEN"
+    },
+    {
+      "id": "invalid-rfc-unsupported-property",
+      "op": "parse_rrule",
+      "input": "DTSTART:20260101T090000Z\nSUMMARY:Test\nRRULE:FREQ=DAILY;COUNT=2"
+    }
+  ]
+}

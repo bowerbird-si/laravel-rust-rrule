@@ -1,0 +1,291 @@
+{
+    "generated_by": {
+        "generator": "conformance/php/generate.php",
+        "php": "8.5",
+        "packages": {
+            "rlanvin/php-rrule": "v3.0.0"
+        }
+    },
+    "group": "rset",
+    "cases": [
+        {
+            "id": "rset-parse-rfc-block-all-properties",
+            "out": {
+                "ok": true,
+                "is_finite": true,
+                "is_infinite": false,
+                "rrule_count": 1,
+                "exrule_count": 1,
+                "rdate_count": 2,
+                "exdate_count": 1,
+                "occurrences": [
+                    "2026-01-04T09:00:00+00:00",
+                    "2026-01-05T09:00:00+00:00",
+                    "2026-01-10T09:00:00+00:00",
+                    "2026-01-12T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "rset-parse-rfc-rdate-tzid-and-value-date",
+            "out": {
+                "ok": true,
+                "is_finite": true,
+                "is_infinite": false,
+                "rrule_count": 1,
+                "exrule_count": 0,
+                "rdate_count": 1,
+                "exdate_count": 1,
+                "occurrences": [
+                    "2026-01-01T09:00:00-05:00",
+                    "2026-01-05T09:00:00-05:00"
+                ]
+            }
+        },
+        {
+            "id": "rset-parse-rfc-rdate-period-ignored",
+            "out": {
+                "ok": true,
+                "is_finite": true,
+                "is_infinite": false,
+                "rrule_count": 1,
+                "exrule_count": 0,
+                "rdate_count": 0,
+                "exdate_count": 0,
+                "occurrences": [
+                    "2026-01-01T09:00:00+00:00",
+                    "2026-01-02T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "rset-parse-rfc-with-default-dtstart",
+            "out": {
+                "ok": true,
+                "is_finite": true,
+                "is_infinite": false,
+                "rrule_count": 1,
+                "exrule_count": 0,
+                "rdate_count": 0,
+                "exdate_count": 1,
+                "occurrences": [
+                    "2026-01-01T09:00:00+00:00",
+                    "2026-01-03T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "rset-combine-overlapping-rrules-deduplicates",
+            "out": {
+                "ok": true,
+                "is_finite": true,
+                "is_infinite": false,
+                "rrule_count": 2,
+                "exrule_count": 0,
+                "rdate_count": 0,
+                "exdate_count": 0,
+                "occurrences": [
+                    "2026-01-01T09:00:00+00:00",
+                    "2026-01-02T09:00:00+00:00",
+                    "2026-01-03T09:00:00+00:00",
+                    "2026-01-04T09:00:00+00:00",
+                    "2026-01-05T09:00:00+00:00",
+                    "2026-01-07T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "rset-add-remove-clear-dates",
+            "out": {
+                "ok": true,
+                "is_finite": true,
+                "is_infinite": false,
+                "rrule_count": 0,
+                "exrule_count": 0,
+                "rdate_count": 2,
+                "exdate_count": 0,
+                "occurrences": [
+                    "2026-01-01T09:00:00+00:00",
+                    "2026-01-03T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "rset-clear-dates",
+            "out": {
+                "ok": true,
+                "is_finite": true,
+                "is_infinite": false,
+                "rrule_count": 0,
+                "exrule_count": 0,
+                "rdate_count": 1,
+                "exdate_count": 0,
+                "occurrences": [
+                    "2026-01-05T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "rset-add-remove-clear-exdates",
+            "out": {
+                "ok": true,
+                "is_finite": true,
+                "is_infinite": false,
+                "rrule_count": 1,
+                "exrule_count": 0,
+                "rdate_count": 0,
+                "exdate_count": 1,
+                "occurrences": [
+                    "2026-01-01T09:00:00+00:00",
+                    "2026-01-02T09:00:00+00:00",
+                    "2026-01-04T09:00:00+00:00",
+                    "2026-01-05T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "rset-clear-exdates",
+            "out": {
+                "ok": true,
+                "is_finite": true,
+                "is_infinite": false,
+                "rrule_count": 1,
+                "exrule_count": 0,
+                "rdate_count": 0,
+                "exdate_count": 0,
+                "occurrences": [
+                    "2026-01-01T09:00:00+00:00",
+                    "2026-01-02T09:00:00+00:00",
+                    "2026-01-03T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "rset-nested-rset-inclusion-and-exclusion",
+            "out": {
+                "ok": true,
+                "is_finite": true,
+                "is_infinite": false,
+                "rrule_count": 1,
+                "exrule_count": 1,
+                "rdate_count": 0,
+                "exdate_count": 0,
+                "occurrences": [
+                    "2026-01-01T09:00:00+00:00",
+                    "2026-01-02T09:00:00+00:00",
+                    "2026-01-04T09:00:00+00:00",
+                    "2026-01-10T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "rset-multiple-timezones-ordered-by-instant",
+            "out": {
+                "ok": true,
+                "is_finite": true,
+                "is_infinite": false,
+                "rrule_count": 2,
+                "exrule_count": 0,
+                "rdate_count": 0,
+                "exdate_count": 1,
+                "occurrences": [
+                    "2026-01-01T09:00:00+01:00",
+                    "2026-01-01T09:00:00-05:00",
+                    "2026-01-02T09:00:00+01:00"
+                ]
+            }
+        },
+        {
+            "id": "rset-infinite-with-limit",
+            "out": {
+                "ok": true,
+                "is_finite": false,
+                "is_infinite": true,
+                "rrule_count": 1,
+                "exrule_count": 0,
+                "rdate_count": 0,
+                "exdate_count": 1,
+                "occurrences": [
+                    "2026-01-01T09:00:00+00:00",
+                    "2026-01-03T09:00:00+00:00",
+                    "2026-01-04T09:00:00+00:00",
+                    "2026-01-05T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "rset-query-occurs-at-included-and-excluded",
+            "out": {
+                "ok": true,
+                "occurs": false
+            }
+        },
+        {
+            "id": "rset-query-occurs-at-rdate-true",
+            "out": {
+                "ok": true,
+                "occurs": true
+            }
+        },
+        {
+            "id": "rset-query-count",
+            "out": {
+                "ok": true,
+                "count": 5
+            }
+        },
+        {
+            "id": "rset-query-count-infinite-fails",
+            "out": {
+                "ok": false,
+                "error_class": "LogicException"
+            }
+        },
+        {
+            "id": "rset-query-between",
+            "out": {
+                "ok": true,
+                "occurrences": [
+                    "2026-01-03T09:00:00+00:00",
+                    "2026-01-05T09:00:00+00:00",
+                    "2026-01-06T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "rset-query-offset-get",
+            "out": {
+                "ok": true,
+                "occurrence": "2026-01-04T09:00:00+00:00"
+            }
+        },
+        {
+            "id": "rset-query-nth-from-negative",
+            "out": {
+                "ok": true,
+                "occurrence": "2026-01-03T09:00:00+00:00"
+            }
+        },
+        {
+            "id": "rset-invalid-unknown-property",
+            "out": {
+                "ok": false,
+                "error_class": "InvalidArgumentException"
+            }
+        },
+        {
+            "id": "rset-invalid-multiple-dtstart",
+            "out": {
+                "ok": false,
+                "error_class": "InvalidArgumentException"
+            }
+        },
+        {
+            "id": "rset-invalid-tzid-with-utc-rdate",
+            "out": {
+                "ok": false,
+                "error_class": "InvalidArgumentException"
+            }
+        }
+    ]
+}

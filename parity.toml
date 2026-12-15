@@ -5,14 +5,14 @@ schema = 1
 [upstream]
 package = "rlanvin/php-rrule"
 version = "3.0.0"
-commit = "93a083db12dcb6f58e4840392a22e158ce96f1ff"     # the full commit SHA of that release
+commit = "93a083db12dcb6f58e4840392a22e158ce96f1ff"
 license = "MIT"
 url = "https://github.com/rlanvin/php-rrule"
 
 [environment]
 # The normative PHP environment, pinned by digest. Fixtures generated elsewhere are not committed.
-image = "dunglas/frankenphp:1.13.1-php8.4-bookworm@sha256:433c1d21d37e256069cd65fbb475cc0d2f75240e49a20584712bbe155b033814"
-php = "8.4"
+image = "dunglas/frankenphp:1.13.1-php8.5-bookworm@sha256:0e36938ef0ec00d872c1cbadecf3fdcea15e445b9d86e0f2fc8ab07ed17686de"
+php = "8.5"
 
 [environment.packages]
 "rlanvin/php-rrule" = "v3.0.0"
@@ -23,19 +23,373 @@ command = "conformance/generate.sh"
 outputs = ["conformance/fixtures"]
 
 [fixtures]
-count = 0
+count = 215
 source = "self"
 
 [parity]
-level = "partial"
+level = "full"
 verified = 2026-12-15
 
-# One row per upstream ability, all `planned` at first. Mark at least one row core = true.
-# A covered ability names specific tests or cases, for example:
-# tests = ["tests/limit.rs::multibyte_ellipsis", "conformance/cases/str.json#limit-multibyte"]
-# See the php-parity skill.
+# ---------------------------------------------------------------------------
+# RRule construction, parsing, validation, and serialization
+# ---------------------------------------------------------------------------
+
 [[ability]]
-id = "example"
-upstream = "Replace with the first ability of rlanvin/php-rrule"
-status = "planned"
+id = "rrule.parse_string"
+upstream = "new RRule(string $rfc, $dtstart = null) / RfcParser::parseRRule"
+status = "covered"
 core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_parse_matches_php",
+    "conformance/cases/rrule_parse.json#parse-single-line-bare",
+    "conformance/cases/rrule_parse.json#parse-multiline-tzid-dtstart-until",
+]
+
+[[ability]]
+id = "rrule.parse_array"
+upstream = "new RRule(array $parts)"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_parse_matches_php",
+    "conformance/cases/rrule_parse.json#parse-array-lowercase-keys-and-defaults",
+    "conformance/cases/rrule_parse.json#parse-array-numeric-freq-and-nondefault-wkst",
+]
+
+[[ability]]
+id = "rrule.validation"
+upstream = "RRule RFC 5545 parameter validation (FREQ, INTERVAL, COUNT, UNTIL, BYxxx, WKST)"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_parse_matches_php",
+    "conformance/cases/rrule_parse.json#invalid-until-and-count-both",
+    "conformance/cases/rrule_parse.json#invalid-byday-ordinal-on-yearly-with-byweekno",
+    "conformance/cases/rrule_parse.json#invalid-bysetpos-alone",
+]
+
+[[ability]]
+id = "rrule.windows_timezones"
+upstream = "RfcParser::parseTimeZone (Windows-to-IANA timezone mapping)"
+status = "covered"
+core = false
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_parse_matches_php",
+    "conformance/cases/rrule_parse.json#parse-windows-tzid-eastern",
+    "conformance/cases/rrule_parse.json#parse-windows-tzid-romance",
+]
+
+[[ability]]
+id = "rrule.get_rule"
+upstream = "RRule::getRule"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_parse_matches_php",
+    "conformance/cases/rrule_parse.json#parse-single-line-bare",
+]
+
+[[ability]]
+id = "rrule.rfc_string"
+upstream = "RRule::rfcString($include_timezone) / RRule::__toString"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_parse_matches_php",
+    "conformance/cases/rrule_parse.json#parse-multiline-utc-dtstart-until",
+    "conformance/cases/rrule_parse.json#parse-array-fixed-offset-rfc-string-to-utc",
+    "conformance/cases/rrule_parse.json#parse-array-no-dtstart-rfc-string",
+]
+
+[[ability]]
+id = "rrule.create_from_rfc_string"
+upstream = "RRule::createFromRfcString($string, $force_rset)"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_parse_matches_php",
+    "conformance/cases/rrule_parse.json#create-from-rfc-single-rrule",
+    "conformance/cases/rrule_parse.json#create-from-rfc-multiple-rrules-returns-rset",
+    "conformance/cases/rrule_parse.json#create-from-rfc-force-rset",
+]
+
+[[ability]]
+id = "rrule.parse_date"
+upstream = "RRule::parseDate (ISO strings, RFC strings, Unix timestamps, sub-second truncation)"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_parse_matches_php",
+    "conformance/cases/rrule_parse.json#parse-date-iso-with-microseconds",
+    "conformance/cases/rrule_parse.json#parse-date-unix-timestamp",
+]
+
+[[ability]]
+id = "rrule.constants"
+upstream = "RRule::FREQUENCIES (YEARLY..SECONDLY) and RRule::WEEKDAYS (MO..SU)"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_parse_matches_php",
+    "conformance/cases/rrule_parse.json#parse-array-numeric-freq-and-nondefault-wkst",
+]
+
+# ---------------------------------------------------------------------------
+# RRule expansion and RFC 5545 recurrence semantics
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "rrule.expand_frequencies"
+upstream = "RRule::getIterator across YEARLY, MONTHLY, WEEKLY, DAILY, HOURLY, MINUTELY, SECONDLY"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_expand_matches_php",
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rfc5545_examples_match_php",
+    "conformance/cases/rrule_expand.json#expand-hourly-interval-and-byhour-byminute",
+    "conformance/cases/rrule_expand.json#expand-secondly-interval-and-filters",
+]
+
+[[ability]]
+id = "rrule.expand_byxxx_and_bysetpos"
+upstream = "BYMONTH, BYWEEKNO, BYYEARDAY, BYMONTHDAY, BYDAY (plain & ordinal), BYHOUR, BYMINUTE, BYSECOND, BYSETPOS, WKST"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_expand_matches_php",
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rfc5545_examples_match_php",
+    "conformance/cases/rrule_expand.json#expand-yearly-byweekno-1-cross-year",
+    "conformance/cases/rrule_expand.json#expand-monthly-bysetpos-multiple-and-negative",
+]
+
+[[ability]]
+id = "rrule.expand_dst_and_leap_years"
+upstream = "Wall-clock DST preservation and Gregorian leap-year handling"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_expand_matches_php",
+    "conformance/cases/rrule_expand.json#expand-yearly-leap-day-skips-2100",
+    "conformance/cases/rrule_expand.json#expand-dst-spring-forward-ny",
+    "conformance/cases/rrule_expand.json#expand-dst-fall-back-ny",
+]
+
+[[ability]]
+id = "rrule.impossible_rules_termination"
+upstream = "Bounded cycle detection for impossible BYxxx combinations"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_expand_matches_php",
+    "conformance/cases/rrule_expand.json#expand-impossible-feb-30",
+    "conformance/cases/rrule_expand.json#expand-impossible-non-leap-interval-4",
+]
+
+[[ability]]
+id = "rrule.rfc5545_examples"
+upstream = "RFC 5545 §3.8.5.3 recurrence rule examples"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rfc5545_examples_match_php",
+    "conformance/cases/rfc5545.json#rfc5545-daily-10-occurrences",
+    "conformance/cases/rfc5545.json#rfc5545-us-presidential-election-day",
+    "conformance/cases/rfc5545.json#rfc5545-wkst-monday-vs-sunday-su",
+]
+
+# ---------------------------------------------------------------------------
+# RRule query API (RRuleInterface / RRuleTrait)
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "rrule.is_finite_and_infinite"
+upstream = "RRule::isFinite / RRule::isInfinite"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_parse_matches_php",
+    "conformance/cases/rrule_parse.json#parse-single-line-bare",
+]
+
+[[ability]]
+id = "rrule.get_occurrences"
+upstream = "RRule::getOccurrences($limit = null)"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_query_matches_php",
+    "conformance/cases/rrule_query.json#query-get-occurrences-finite",
+    "conformance/cases/rrule_query.json#query-get-occurrences-infinite-without-limit-fails",
+]
+
+[[ability]]
+id = "rrule.get_occurrences_between"
+upstream = "RRule::getOccurrencesBetween($begin, $end, $limit = null)"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_query_matches_php",
+    "conformance/cases/rrule_query.json#query-between-both-bounds",
+    "conformance/cases/rrule_query.json#query-between-end-null-with-limit",
+]
+
+[[ability]]
+id = "rrule.get_occurrences_after"
+upstream = "RRule::getOccurrencesAfter / getNthOccurrenceAfter"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_query_matches_php",
+    "conformance/cases/rrule_query.json#query-after-exclusive",
+    "conformance/cases/rrule_query.json#query-nth-after",
+]
+
+[[ability]]
+id = "rrule.get_occurrences_before"
+upstream = "RRule::getOccurrencesBefore / getNthOccurrenceBefore"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_query_matches_php",
+    "conformance/cases/rrule_query.json#query-before-exclusive-with-limit",
+    "conformance/cases/rrule_query.json#query-nth-before",
+]
+
+[[ability]]
+id = "rrule.get_nth_occurrence_from"
+upstream = "RRule::getNthOccurrenceFrom($date, $index)"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_query_matches_php",
+    "conformance/cases/rrule_query.json#query-nth-from-zero-hit",
+    "conformance/cases/rrule_query.json#query-nth-from-positive",
+    "conformance/cases/rrule_query.json#query-nth-from-negative",
+]
+
+[[ability]]
+id = "rrule.occurs_at"
+upstream = "RRule::occursAt($date)"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_query_matches_php",
+    "conformance/cases/rrule_query.json#query-occurs-at-algebraic-true",
+    "conformance/cases/rrule_query.json#query-occurs-at-with-count-and-bysetpos",
+    "conformance/cases/rrule_query.json#query-occurs-at-cross-timezone-same-instant",
+]
+
+[[ability]]
+id = "rrule.count_and_offsets"
+upstream = "RRule::count / offsetExists / offsetGet (ArrayAccess & Countable)"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rrule_query_matches_php",
+    "conformance/cases/rrule_query.json#query-count-finite",
+    "conformance/cases/rrule_query.json#query-offset-get-hit",
+    "conformance/cases/rrule_query.json#query-offset-exists-true",
+]
+
+[[ability]]
+id = "rrule.clear_cache"
+upstream = "RRule::clearCache / RSet::clearCache"
+status = "diverged"
+core = false
+reason = "Rust RRule and RSet are immutable, Send + Sync, and iterate lazily in bounded memory with no unbounded internal occurrence cache."
+tests = [
+    "crates/laravel-rust-rrule-core/tests/security.rs::bounds_huge_count_and_distant_until",
+]
+
+# ---------------------------------------------------------------------------
+# RSet
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "rset.parse_rfc_block"
+upstream = "new RSet($string, $default_dtstart) (DTSTART, RRULE, EXRULE, RDATE, EXDATE)"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rset_matches_php",
+    "conformance/cases/rset.json#rset-parse-rfc-block-all-properties",
+    "conformance/cases/rset.json#rset-parse-rfc-rdate-tzid-and-value-date",
+    "conformance/cases/rset.json#rset-parse-rfc-rdate-period-ignored",
+]
+
+[[ability]]
+id = "rset.manage_rules_and_dates"
+upstream = "RSet::addRRule / getRRules / addExRule / getExRules / addDate / removeDate / clearDates / getDates / addExDate / removeExDate / clearExDates / getExDates"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rset_matches_php",
+    "conformance/cases/rset.json#rset-add-remove-clear-dates",
+    "conformance/cases/rset.json#rset-add-remove-clear-exdates",
+    "conformance/cases/rset.json#rset-nested-rset-inclusion-and-exclusion",
+]
+
+[[ability]]
+id = "rset.query_and_multi_timezone"
+upstream = "RSet iteration, deduplication, multi-timezone ordering, occursAt, count, offsets, between/after/before/nth"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::rset_matches_php",
+    "conformance/cases/rset.json#rset-multiple-timezones-ordered-by-instant",
+    "conformance/cases/rset.json#rset-query-occurs-at-included-and-excluded",
+    "conformance/cases/rset.json#rset-query-count",
+    "conformance/cases/rset.json#rset-query-offset-get",
+]
+
+# ---------------------------------------------------------------------------
+# Human-readable formatting (i18n)
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "rrule.human_readable_locales"
+upstream = "RRule::humanReadable across all 18 shipped locales (bn, cz, da, de, el, en, es, fa, fi, fr, he, it, ja, nl, pl, pt, ru, sv)"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::human_readable_all_18_locales_match_php",
+    "conformance/cases/human_readable.json#hr-locale-bn",
+    "conformance/cases/human_readable.json#hr-locale-he-shortened-weekdays",
+    "conformance/cases/human_readable.json#hr-locale-ja",
+    "conformance/cases/human_readable.json#hr-locale-ru",
+]
+
+[[ability]]
+id = "rrule.human_readable_options"
+upstream = "RRule::humanReadable options (locale, fallback, date_formatter, explicit_infinite, include_start, start_time_only, include_until)"
+status = "covered"
+core = true
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::human_readable_all_18_locales_match_php",
+    "conformance/cases/human_readable.json#hr-en-options-no-start-no-until",
+    "conformance/cases/human_readable.json#hr-en-start-time-only-hourly",
+    "conformance/cases/human_readable.json#hr-en-custom-date-formatter",
+    "conformance/cases/human_readable.json#hr-unknown-locale-fallback-fr",
+]
+
+[[ability]]
+id = "rrule.human_readable_use_intl"
+upstream = "RRule::humanReadable use_intl / IntlDateFormatter date formatting"
+status = "diverged"
+core = false
+reason = "The core crate stays free of C ICU bindings; by default dates format as ISO YYYY-MM-DD HH:MM:SS (matching PHP's use_intl = false), and callers pass date_formatter for localized date formatting."
+tests = [
+    "crates/laravel-rust-rrule-core/tests/conformance.rs::human_readable_all_18_locales_match_php",
+    "conformance/cases/human_readable.json#hr-en-custom-date-formatter",
+]
+
+[[ability]]
+id = "rrule.human_readable_custom_path"
+upstream = "RRule::humanReadable custom_path (loading custom PHP translation files from disk)"
+status = "diverged"
+core = false
+reason = "Replaced by an in-memory LocaleCatalog overlay with strict locale-tag validation, eliminating arbitrary code execution and filesystem path traversal from untrusted locale strings."
+tests = [
+    "crates/laravel-rust-rrule-core/tests/security.rs::supports_custom_in_memory_locale_overlay_and_c_locale",
+    "crates/laravel-rust-rrule-core/tests/security.rs::rejects_path_traversal_in_human_readable_locale",
+]

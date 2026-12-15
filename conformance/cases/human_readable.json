@@ -1,0 +1,208 @@
+{
+  "cases": [
+    {
+      "id": "hr-en-daily-until",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;UNTIL=20260110T090000Z",
+      "options": { "locale": "en" }
+    },
+    {
+      "id": "hr-en-weekly-interval-2-count-1",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=1",
+      "options": { "locale": "en" }
+    },
+    {
+      "id": "hr-en-infinite-explicit-and-implicit",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=MONTHLY;INTERVAL=3",
+      "options": { "locale": "en", "explicit_infinite": true }
+    },
+    {
+      "id": "hr-en-options-no-start-no-until",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=5",
+      "options": { "locale": "en", "include_start": false, "include_until": false }
+    },
+    {
+      "id": "hr-en-start-time-only-daily",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T161500Z\nRRULE:FREQ=MONTHLY;BYMONTHDAY=2",
+      "options": { "locale": "en", "start_time_only": true, "explicit_infinite": false }
+    },
+    {
+      "id": "hr-en-start-time-only-hourly",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T063000Z\nRRULE:FREQ=HOURLY;INTERVAL=7",
+      "options": { "locale": "en", "start_time_only": true, "explicit_infinite": false }
+    },
+    {
+      "id": "hr-en-custom-date-formatter",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;UNTIL=20260110T090000Z",
+      "options": { "locale": "en", "custom_formatter": "iso_date" }
+    },
+    {
+      "id": "hr-en-yearly-bymonth-byday-nth-switches-to-month",
+      "op": "human_readable",
+      "input": "RRULE:FREQ=YEARLY;BYMONTH=3,6,9;BYDAY=+2TU,-1FR",
+      "options": { "locale": "en", "include_start": false, "explicit_infinite": false }
+    },
+    {
+      "id": "hr-en-yearly-byday-nth-without-bymonth",
+      "op": "human_readable",
+      "input": "RRULE:FREQ=YEARLY;BYDAY=+6WE",
+      "options": { "locale": "en", "include_start": false, "explicit_infinite": false }
+    },
+    {
+      "id": "hr-en-bymonthday-pos-and-neg",
+      "op": "human_readable",
+      "input": "RRULE:FREQ=MONTHLY;BYMONTHDAY=1,15,-1,-2",
+      "options": { "locale": "en", "include_start": false, "explicit_infinite": false }
+    },
+    {
+      "id": "hr-en-byweekno-byyearday-bysetpos",
+      "op": "human_readable",
+      "input": "RRULE:FREQ=YEARLY;BYWEEKNO=1,20;BYYEARDAY=1,-1;BYSETPOS=1,-2",
+      "options": { "locale": "en", "include_start": false, "explicit_infinite": false }
+    },
+    {
+      "id": "hr-en-byhour-byminute-bysecond",
+      "op": "human_readable",
+      "input": "RRULE:FREQ=DAILY;BYHOUR=9,17;BYMINUTE=0,30;BYSECOND=0,45;COUNT=10",
+      "options": { "locale": "en", "include_start": false }
+    },
+    {
+      "id": "hr-region-fallback-en-ie",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=3",
+      "options": { "locale": "en_IE" }
+    },
+    {
+      "id": "hr-unknown-locale-fallback-fr",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=3",
+      "options": { "locale": "xx", "fallback": "fr" }
+    },
+    {
+      "id": "hr-unknown-locale-no-fallback-fails",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=3",
+      "options": { "locale": "xx", "fallback": null }
+    },
+    {
+      "id": "hr-locale-bn",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=1,6;BYDAY=MO,FR;COUNT=5",
+      "options": { "locale": "bn" }
+    },
+    {
+      "id": "hr-locale-cz",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=1,6;BYDAY=MO,FR;COUNT=5",
+      "options": { "locale": "cz" }
+    },
+    {
+      "id": "hr-locale-da",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=1,6;BYDAY=MO,FR;COUNT=5",
+      "options": { "locale": "da" }
+    },
+    {
+      "id": "hr-locale-de",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=1,6;BYDAY=MO,FR;COUNT=5",
+      "options": { "locale": "de" }
+    },
+    {
+      "id": "hr-locale-el",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=1,6;BYDAY=MO,FR;COUNT=5",
+      "options": { "locale": "el" }
+    },
+    {
+      "id": "hr-locale-es",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=1,6;BYDAY=MO,FR;COUNT=5",
+      "options": { "locale": "es" }
+    },
+    {
+      "id": "hr-locale-fa",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=1,6;BYDAY=MO,FR;COUNT=5",
+      "options": { "locale": "fa" }
+    },
+    {
+      "id": "hr-locale-fi",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=1,6;BYDAY=MO,FR;COUNT=5",
+      "options": { "locale": "fi" }
+    },
+    {
+      "id": "hr-locale-fr",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=1,6;BYDAY=MO,FR;COUNT=5",
+      "options": { "locale": "fr" }
+    },
+    {
+      "id": "hr-locale-he-shortened-weekdays",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=WEEKLY;BYDAY=SU,TU,TH;COUNT=5",
+      "options": { "locale": "he" }
+    },
+    {
+      "id": "hr-locale-he-single-weekday",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=5",
+      "options": { "locale": "he" }
+    },
+    {
+      "id": "hr-locale-it",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=1,6;BYDAY=MO,FR;COUNT=5",
+      "options": { "locale": "it" }
+    },
+    {
+      "id": "hr-locale-ja",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=1,6;BYDAY=MO,FR;COUNT=5",
+      "options": { "locale": "ja" }
+    },
+    {
+      "id": "hr-locale-ja-start-time-only",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=3",
+      "options": { "locale": "ja", "start_time_only": true }
+    },
+    {
+      "id": "hr-locale-nl",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=1,6;BYDAY=MO,FR;COUNT=5",
+      "options": { "locale": "nl" }
+    },
+    {
+      "id": "hr-locale-pl",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=1,6;BYDAY=MO,FR;COUNT=5",
+      "options": { "locale": "pl" }
+    },
+    {
+      "id": "hr-locale-pt",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=1,6;BYDAY=MO,FR;COUNT=5",
+      "options": { "locale": "pt" }
+    },
+    {
+      "id": "hr-locale-ru",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=1,6;BYDAY=MO,FR;COUNT=5",
+      "options": { "locale": "ru" }
+    },
+    {
+      "id": "hr-locale-sv",
+      "op": "human_readable",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=1,6;BYDAY=MO,FR;COUNT=5",
+      "options": { "locale": "sv" }
+    }
+  ]
+}

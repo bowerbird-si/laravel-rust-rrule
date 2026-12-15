@@ -1,0 +1,273 @@
+{
+    "generated_by": {
+        "generator": "conformance/php/generate.php",
+        "php": "8.5",
+        "packages": {
+            "rlanvin/php-rrule": "v3.0.0"
+        }
+    },
+    "group": "rrule_query",
+    "cases": [
+        {
+            "id": "query-get-occurrences-finite",
+            "out": {
+                "ok": true,
+                "occurrences": [
+                    "2026-01-01T09:00:00+00:00",
+                    "2026-01-02T09:00:00+00:00",
+                    "2026-01-03T09:00:00+00:00",
+                    "2026-01-04T09:00:00+00:00",
+                    "2026-01-05T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "query-get-occurrences-with-limit",
+            "out": {
+                "ok": true,
+                "occurrences": [
+                    "2026-01-01T09:00:00+00:00",
+                    "2026-01-02T09:00:00+00:00",
+                    "2026-01-03T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "query-get-occurrences-infinite-without-limit-fails",
+            "out": {
+                "ok": false,
+                "error_class": "LogicException"
+            }
+        },
+        {
+            "id": "query-get-occurrences-negative-limit-fails",
+            "out": {
+                "ok": false,
+                "error_class": "InvalidArgumentException"
+            }
+        },
+        {
+            "id": "query-between-both-bounds",
+            "out": {
+                "ok": true,
+                "occurrences": [
+                    "2026-01-03T09:00:00+00:00",
+                    "2026-01-04T09:00:00+00:00",
+                    "2026-01-05T09:00:00+00:00",
+                    "2026-01-06T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "query-between-begin-null",
+            "out": {
+                "ok": true,
+                "occurrences": [
+                    "2026-01-01T09:00:00+00:00",
+                    "2026-01-02T09:00:00+00:00",
+                    "2026-01-03T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "query-between-end-null-with-limit",
+            "out": {
+                "ok": true,
+                "occurrences": [
+                    "2026-01-05T09:00:00+00:00",
+                    "2026-01-06T09:00:00+00:00",
+                    "2026-01-07T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "query-between-infinite-end-null-no-limit-fails",
+            "out": {
+                "ok": false,
+                "error_class": "LogicException"
+            }
+        },
+        {
+            "id": "query-after-exclusive",
+            "out": {
+                "ok": true,
+                "occurrences": [
+                    "2026-01-04T09:00:00+00:00",
+                    "2026-01-05T09:00:00+00:00",
+                    "2026-01-06T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "query-after-inclusive",
+            "out": {
+                "ok": true,
+                "occurrences": [
+                    "2026-01-03T09:00:00+00:00",
+                    "2026-01-04T09:00:00+00:00",
+                    "2026-01-05T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "query-nth-after",
+            "out": {
+                "ok": true,
+                "occurrence": "2026-01-05T09:00:00+00:00"
+            }
+        },
+        {
+            "id": "query-nth-after-out-of-range-null",
+            "out": {
+                "ok": true,
+                "occurrence": null
+            }
+        },
+        {
+            "id": "query-nth-after-zero-fails",
+            "out": {
+                "ok": false,
+                "error_class": "InvalidArgumentException"
+            }
+        },
+        {
+            "id": "query-before-exclusive-with-limit",
+            "out": {
+                "ok": true,
+                "occurrences": [
+                    "2026-01-04T09:00:00+00:00",
+                    "2026-01-05T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "query-before-inclusive-with-limit",
+            "out": {
+                "ok": true,
+                "occurrences": [
+                    "2026-01-05T09:00:00+00:00",
+                    "2026-01-06T09:00:00+00:00"
+                ]
+            }
+        },
+        {
+            "id": "query-nth-before",
+            "out": {
+                "ok": true,
+                "occurrence": "2026-01-04T09:00:00+00:00"
+            }
+        },
+        {
+            "id": "query-nth-before-out-of-range-null",
+            "out": {
+                "ok": true,
+                "occurrence": null
+            }
+        },
+        {
+            "id": "query-nth-from-zero-hit",
+            "out": {
+                "ok": true,
+                "occurrence": "2026-01-04T09:00:00+00:00"
+            }
+        },
+        {
+            "id": "query-nth-from-zero-miss",
+            "out": {
+                "ok": true,
+                "occurrence": null
+            }
+        },
+        {
+            "id": "query-nth-from-positive",
+            "out": {
+                "ok": true,
+                "occurrence": "2026-01-07T09:00:00+00:00"
+            }
+        },
+        {
+            "id": "query-nth-from-negative",
+            "out": {
+                "ok": true,
+                "occurrence": "2026-01-02T09:00:00+00:00"
+            }
+        },
+        {
+            "id": "query-occurs-at-algebraic-true",
+            "out": {
+                "ok": true,
+                "occurs": true
+            }
+        },
+        {
+            "id": "query-occurs-at-algebraic-false-wrong-interval",
+            "out": {
+                "ok": true,
+                "occurs": false
+            }
+        },
+        {
+            "id": "query-occurs-at-with-count-and-bysetpos",
+            "out": {
+                "ok": true,
+                "occurs": true
+            }
+        },
+        {
+            "id": "query-occurs-at-beyond-count-false",
+            "out": {
+                "ok": true,
+                "occurs": false
+            }
+        },
+        {
+            "id": "query-occurs-at-cross-timezone-same-instant",
+            "out": {
+                "ok": true,
+                "occurs": true
+            }
+        },
+        {
+            "id": "query-count-finite",
+            "out": {
+                "ok": true,
+                "count": 7
+            }
+        },
+        {
+            "id": "query-count-infinite-fails",
+            "out": {
+                "ok": false,
+                "error_class": "LogicException"
+            }
+        },
+        {
+            "id": "query-offset-get-hit",
+            "out": {
+                "ok": true,
+                "occurrence": "2026-01-04T09:00:00+00:00"
+            }
+        },
+        {
+            "id": "query-offset-get-miss",
+            "out": {
+                "ok": true,
+                "occurrence": null
+            }
+        },
+        {
+            "id": "query-offset-exists-true",
+            "out": {
+                "ok": true,
+                "exists": true
+            }
+        },
+        {
+            "id": "query-offset-exists-false",
+            "out": {
+                "ok": true,
+                "exists": false
+            }
+        }
+    ]
+}

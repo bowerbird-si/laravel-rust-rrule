@@ -1,0 +1,17 @@
+{
+    "format_version": 1,
+    "generator": "conformance/php/generate.php",
+    "php": "8.5",
+    "packages": {
+        "rlanvin/php-rrule": "v3.0.0"
+    },
+    "total_cases": 215,
+    "files": {
+        "human_readable.json": 34,
+        "rfc5545.json": 41,
+        "rrule_expand.json": 24,
+        "rrule_parse.json": 62,
+        "rrule_query.json": 32,
+        "rset.json": 22
+    }
+}

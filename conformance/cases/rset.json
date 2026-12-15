@@ -1,0 +1,169 @@
+{
+  "cases": [
+    {
+      "id": "rset-parse-rfc-block-all-properties",
+      "op": "rset",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=5\nRDATE:20260110T090000Z,20260112T090000Z\nEXDATE:20260102T090000Z\nEXRULE:FREQ=DAILY;INTERVAL=2;COUNT=2"
+    },
+    {
+      "id": "rset-parse-rfc-rdate-tzid-and-value-date",
+      "op": "rset",
+      "input": "DTSTART;TZID=America/New_York:20260101T090000\nRRULE:FREQ=DAILY;COUNT=2\nRDATE;TZID=America/New_York:20260105T090000\nEXDATE;TZID=America/New_York:20260102T090000"
+    },
+    {
+      "id": "rset-parse-rfc-rdate-period-ignored",
+      "op": "rset",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=2\nRDATE;VALUE=PERIOD:20260105T090000Z/PT1H"
+    },
+    {
+      "id": "rset-parse-rfc-with-default-dtstart",
+      "op": "rset",
+      "input": "RRULE:FREQ=DAILY;COUNT=3\nEXDATE:20260102T090000Z",
+      "dtstart": "2026-01-01T09:00:00Z"
+    },
+    {
+      "id": "rset-combine-overlapping-rrules-deduplicates",
+      "op": "rset",
+      "steps": [
+        { "action": "add_rrule", "parts": { "FREQ": "DAILY", "COUNT": 4, "DTSTART": "2026-01-01 09:00:00" } },
+        { "action": "add_rrule", "parts": { "FREQ": "DAILY", "INTERVAL": 2, "COUNT": 4, "DTSTART": "2026-01-01 09:00:00" } }
+      ]
+    },
+    {
+      "id": "rset-add-remove-clear-dates",
+      "op": "rset",
+      "steps": [
+        { "action": "add_date", "date": "2026-01-03 09:00:00" },
+        { "action": "add_date", "date": "2026-01-01 09:00:00" },
+        { "action": "add_date", "date": "2026-01-02 09:00:00" },
+        { "action": "remove_date", "date": "2026-01-02 09:00:00" }
+      ]
+    },
+    {
+      "id": "rset-clear-dates",
+      "op": "rset",
+      "steps": [
+        { "action": "add_date", "date": "2026-01-01 09:00:00" },
+        { "action": "clear_dates" },
+        { "action": "add_date", "date": "2026-01-05 09:00:00" }
+      ]
+    },
+    {
+      "id": "rset-add-remove-clear-exdates",
+      "op": "rset",
+      "steps": [
+        { "action": "add_rrule", "parts": { "FREQ": "DAILY", "COUNT": 5, "DTSTART": "2026-01-01 09:00:00" } },
+        { "action": "add_exdate", "date": "2026-01-02 09:00:00" },
+        { "action": "add_exdate", "date": "2026-01-03 09:00:00" },
+        { "action": "remove_exdate", "date": "2026-01-02 09:00:00" }
+      ]
+    },
+    {
+      "id": "rset-clear-exdates",
+      "op": "rset",
+      "steps": [
+        { "action": "add_rrule", "parts": { "FREQ": "DAILY", "COUNT": 3, "DTSTART": "2026-01-01 09:00:00" } },
+        { "action": "add_exdate", "date": "2026-01-02 09:00:00" },
+        { "action": "clear_exdates" }
+      ]
+    },
+    {
+      "id": "rset-nested-rset-inclusion-and-exclusion",
+      "op": "rset",
+      "steps": [
+        {
+          "action": "add_nested_rset",
+          "rset": {
+            "steps": [
+              { "action": "add_rrule", "parts": { "FREQ": "DAILY", "COUNT": 4, "DTSTART": "2026-01-01 09:00:00" } },
+              { "action": "add_date", "date": "2026-01-10 09:00:00" }
+            ]
+          }
+        },
+        {
+          "action": "add_nested_exset",
+          "rset": {
+            "steps": [
+              { "action": "add_date", "date": "2026-01-03 09:00:00" }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rset-multiple-timezones-ordered-by-instant",
+      "op": "rset",
+      "steps": [
+        { "action": "add_rrule", "parts": { "FREQ": "DAILY", "COUNT": 2, "DTSTART": { "datetime": "2026-01-01 09:00:00", "tz": "America/New_York" } } },
+        { "action": "add_rrule", "parts": { "FREQ": "DAILY", "COUNT": 2, "DTSTART": { "datetime": "2026-01-01 09:00:00", "tz": "Europe/Paris" } } },
+        { "action": "add_exdate", "date": { "datetime": "2026-01-02 14:00:00", "tz": "UTC" } }
+      ]
+    },
+    {
+      "id": "rset-infinite-with-limit",
+      "op": "rset",
+      "steps": [
+        { "action": "add_rrule", "parts": { "FREQ": "DAILY", "DTSTART": "2026-01-01 09:00:00" } },
+        { "action": "add_exdate", "date": "2026-01-02 09:00:00" }
+      ],
+      "limit": 4
+    },
+    {
+      "id": "rset-query-occurs-at-included-and-excluded",
+      "op": "rset",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=5\nEXDATE:20260103T090000Z",
+      "query": { "method": "occurs_at", "date": "2026-01-03 09:00:00" }
+    },
+    {
+      "id": "rset-query-occurs-at-rdate-true",
+      "op": "rset",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=2\nRDATE:20260115T090000Z",
+      "query": { "method": "occurs_at", "date": "2026-01-15 09:00:00" }
+    },
+    {
+      "id": "rset-query-count",
+      "op": "rset",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=5\nRDATE:20260110T090000Z\nEXDATE:20260102T090000Z",
+      "query": { "method": "count" }
+    },
+    {
+      "id": "rset-query-count-infinite-fails",
+      "op": "rset",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY",
+      "query": { "method": "count" }
+    },
+    {
+      "id": "rset-query-between",
+      "op": "rset",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=10\nEXDATE:20260104T090000Z",
+      "query": { "method": "get_occurrences_between", "begin": "2026-01-03 09:00:00", "end": "2026-01-06 09:00:00" }
+    },
+    {
+      "id": "rset-query-offset-get",
+      "op": "rset",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=5\nEXDATE:20260102T090000Z",
+      "query": { "method": "offset_get", "offset": 2 }
+    },
+    {
+      "id": "rset-query-nth-from-negative",
+      "op": "rset",
+      "input": "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=10\nEXDATE:20260104T090000Z",
+      "query": { "method": "get_nth_occurrence_from", "date": "2026-01-06 09:00:00", "index": -2 }
+    },
+    {
+      "id": "rset-invalid-unknown-property",
+      "op": "rset",
+      "input": "DTSTART:20260101T090000Z\nUNKNOWN:FOO"
+    },
+    {
+      "id": "rset-invalid-multiple-dtstart",
+      "op": "rset",
+      "input": "DTSTART:20260101T090000Z\nDTSTART:20260102T090000Z\nRRULE:FREQ=DAILY;COUNT=2"
+    },
+    {
+      "id": "rset-invalid-tzid-with-utc-rdate",
+      "op": "rset",
+      "input": "RDATE;TZID=America/New_York:20260101T090000Z"
+    }
+  ]
+}
