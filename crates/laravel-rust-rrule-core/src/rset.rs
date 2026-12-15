@@ -2,15 +2,18 @@
 //! corresponding to PHP's `RRule\RSet`.
 
 use std::cmp::{Ordering, Reverse};
-use std::collections::{BinaryHeap, VecDeque};
+use std::collections::{BTreeMap, BinaryHeap, VecDeque};
 
 use jiff::{Timestamp, ZonedDateTime};
 
 use crate::RRule;
 use crate::error::RRuleError;
 use crate::limits::Limits;
-use crate::parser::{check_input_bytes, normalize_zdt, parse_exdate_line, parse_rdate_line};
-use crate::rrule::RRuleIter;
+use crate::parser::{
+    bounded_snippet, check_input_bytes, normalize_zdt, parse_dtstart_property, parse_exdate_line, parse_line,
+    parse_rdate_line, split_bounded_count,
+};
+use crate::rrule::{RRuleIter, StepBudget};
 use crate::types::{RRuleParts, Recurrence};
 
 /// An inclusion or exclusion rule stored in an [`RSet`] (either an [`RRule`] or a nested [`RSet`]).
@@ -31,10 +34,10 @@ impl RSetRule {
         }
     }
 
-    fn occurs_at(&self, date: &ZonedDateTime) -> Result<bool, RRuleError> {
+    fn occurs_at_with_budget(&self, date: &ZonedDateTime, budget: &StepBudget) -> Result<bool, RRuleError> {
         match self {
-            Self::RRule(r) => r.occurs_at(date),
-            Self::RSet(s) => s.occurs_at(date),
+            Self::RRule(r) => r.occurs_at_with_budget(date, budget),
+            Self::RSet(s) => s.occurs_at_with_budget(date, budget),
         }
     }
 
@@ -114,14 +117,7 @@ impl RSet {
             return Ok(rset);
         }
 
-        let raw_lines: Vec<&str> = trimmed.split('\n').collect();
-        if raw_lines.len() > limits.max_lines() {
-            return Err(RRuleError::InputLimitExceeded {
-                kind: "lines",
-                actual: raw_lines.len(),
-                limit: limits.max_lines(),
-            });
-        }
+        let raw_lines = split_bounded_count(trimmed, '\n', limits.max_lines(), "lines")?;
 
         let mut dtstart_line: Option<String> = None;
         let mut rrule_lines: Vec<String> = Vec::new();
@@ -133,11 +129,6 @@ impl RSet {
             let line = raw_line.trim();
             if line.is_empty() {
                 continue;
-            }
-            if line.bytes().any(|b| b < 0x20 && b != b'\t') {
-                return Err(RRuleError::InvalidSyntax(
-                    "RSet line contains disallowed control characters".to_owned(),
-                ));
             }
             let Some((head, _)) = line.split_once(':') else {
                 return Err(RRuleError::InvalidSyntax(
@@ -152,6 +143,9 @@ impl RSet {
                             "multiple DTSTART properties found in RSet".to_owned(),
                         ));
                     }
+                    // Validate DTSTART immediately even when no RRULE/EXRULE lines follow.
+                    let prop = parse_line(line, None, &limits)?;
+                    let _ = parse_dtstart_property(&prop, &limits)?;
                     dtstart_line = Some(line.to_owned());
                 }
                 "RRULE" => {
@@ -198,7 +192,8 @@ impl RSet {
                 }
                 other => {
                     return Err(RRuleError::InvalidSyntax(format!(
-                        "unknown RFC property in RSet: {other}"
+                        "unknown RFC property in RSet: {}",
+                        bounded_snippet(other)
                     )));
                 }
             }
@@ -222,12 +217,11 @@ impl RSet {
             rset.add_exrule(rule)?;
         }
 
-        for dt in parsed_rdates {
-            rset.add_date(dt)?;
-        }
-        for dt in parsed_exdates {
-            rset.add_exdate(dt)?;
-        }
+        // Bulk-sort parsed dates once (already normalized and count-checked above).
+        parsed_rdates.sort_by_key(ZonedDateTime::timestamp);
+        rset.rdates = parsed_rdates;
+        parsed_exdates.sort_by_key(ZonedDateTime::timestamp);
+        rset.exdates = parsed_exdates;
 
         Ok(rset)
     }
@@ -452,17 +446,24 @@ impl RSet {
     /// Returns a lazy, bounded k-way merge iterator over the occurrences of this set.
     #[must_use]
     pub fn iter(&self) -> RSetIter<'_> {
-        RSetIter::new(self, self.limits)
+        RSetIter::new(self, self.limits, StepBudget::new(self.limits.max_steps()))
     }
 
     /// Returns a lazy iterator enforcing an explicit [`Limits`] override.
     #[must_use]
     pub fn iter_with_limits(&self, limits: Limits) -> RSetIter<'_> {
-        RSetIter::new(self, limits)
+        RSetIter::new(self, limits, StepBudget::new(limits.max_steps()))
+    }
+
+    pub(crate) fn iter_with_budget(&self, limits: Limits, budget: StepBudget) -> RSetIter<'_> {
+        RSetIter::new(self, limits, budget)
     }
 
     /// Returns occurrences up to `limit`, corresponding to PHP's `RSet::getOccurrences($limit)`.
     pub fn get_occurrences(&self, limit: Option<usize>) -> Result<Vec<ZonedDateTime>, RRuleError> {
+        if limit == Some(0) {
+            return Ok(Vec::new());
+        }
         if limit.is_none() && self.is_infinite() {
             return Err(RRuleError::InfiniteRule);
         }
@@ -496,6 +497,9 @@ impl RSet {
         end: Option<&ZonedDateTime>,
         limit: Option<usize>,
     ) -> Result<Vec<ZonedDateTime>, RRuleError> {
+        if limit == Some(0) {
+            return Ok(Vec::new());
+        }
         if end.is_none() && limit.is_none() && self.is_infinite() {
             return Err(RRuleError::InfiniteRule);
         }
@@ -542,6 +546,9 @@ impl RSet {
         inclusive: bool,
         limit: Option<usize>,
     ) -> Result<Vec<ZonedDateTime>, RRuleError> {
+        if limit == Some(0) {
+            return Ok(Vec::new());
+        }
         if limit.is_none() && self.is_infinite() {
             return Err(RRuleError::InfiniteRule);
         }
@@ -698,13 +705,26 @@ impl RSet {
     /// Returns `true` if `date` is an occurrence of this set (included and not excluded),
     /// corresponding to PHP's `RSet::occursAt()`.
     pub fn occurs_at(&self, date: &ZonedDateTime) -> Result<bool, RRuleError> {
+        let budget = StepBudget::new(self.limits.max_steps());
+        self.occurs_at_with_budget(date, &budget)
+    }
+
+    pub(crate) fn occurs_at_with_budget(
+        &self,
+        date: &ZonedDateTime,
+        budget: &StepBudget,
+    ) -> Result<bool, RRuleError> {
+        budget.charge()?;
         let normalized = normalize_zdt(date, &self.limits)?;
         let ts = normalized.timestamp();
 
-        let mut occurs = self.rdates.iter().any(|d| d.timestamp() == ts);
+        let mut occurs = self
+            .rdates
+            .binary_search_by_key(&ts, ZonedDateTime::timestamp)
+            .is_ok();
         if !occurs {
             for rule in &self.rrules {
-                if rule.occurs_at(&normalized)? {
+                if rule.occurs_at_with_budget(&normalized, budget)? {
                     occurs = true;
                     break;
                 }
@@ -712,11 +732,15 @@ impl RSet {
         }
 
         if occurs {
-            if self.exdates.iter().any(|d| d.timestamp() == ts) {
+            if self
+                .exdates
+                .binary_search_by_key(&ts, ZonedDateTime::timestamp)
+                .is_ok()
+            {
                 return Ok(false);
             }
             for exrule in &self.exrules {
-                if exrule.occurs_at(&normalized)? {
+                if exrule.occurs_at_with_budget(&normalized, budget)? {
                     return Ok(false);
                 }
             }
@@ -839,23 +863,103 @@ impl Recurrence for RSet {
     }
 }
 
+/// Wraps an [`RRuleIter`] so DST spring-forward gaps (where non-existent wall-clock times are
+/// pushed forward and can appear out of order or duplicated relative to the following hour)
+/// emit strictly ascending, deduplicated timestamps into [`RSetIter`]'s k-way merge heap.
+///
+/// Outside a DST spring-forward gap (`shifted == false`), no lookahead or buffering occurs.
+struct MonotonicRRuleStream<'a> {
+    inner: RRuleIter<'a>,
+    max_window: usize,
+    buffered: BTreeMap<Timestamp, ZonedDateTime>,
+    peeked: Option<(ZonedDateTime, bool)>,
+    exhausted: bool,
+}
+
+impl<'a> MonotonicRRuleStream<'a> {
+    fn new(inner: RRuleIter<'a>, max_window: usize) -> Self {
+        Self {
+            inner,
+            max_window,
+            buffered: BTreeMap::new(),
+            peeked: None,
+            exhausted: false,
+        }
+    }
+
+    fn pull_raw(&mut self) -> Option<Result<(ZonedDateTime, bool), RRuleError>> {
+        if let Some(pair) = self.peeked.take() {
+            return Some(Ok(pair));
+        }
+        if self.exhausted {
+            return None;
+        }
+        let item = self.inner.next_with_shift_flag();
+        if item.is_none() {
+            self.exhausted = true;
+        }
+        item
+    }
+
+    fn next_item(&mut self) -> Option<Result<ZonedDateTime, RRuleError>> {
+        if let Some((_, dt)) = self.buffered.pop_first() {
+            return Some(Ok(dt));
+        }
+        let (first, shifted) = match self.pull_raw()? {
+            Ok(pair) => pair,
+            Err(e) => return Some(Err(e)),
+        };
+        if !shifted {
+            return Some(Ok(first));
+        }
+
+        // A DST spring-forward gap shifted this occurrence forward; gather any immediately
+        // following occurrences whose timestamp falls at or before the shifted window so the
+        // heap sees strictly ascending timestamps.
+        let mut max_ts = first.timestamp();
+        self.buffered.insert(max_ts, first);
+
+        while self.buffered.len() < self.max_window {
+            match self.pull_raw() {
+                None => break,
+                Some(Err(e)) => return Some(Err(e)),
+                Some(Ok((next_dt, next_shifted))) => {
+                    let ts = next_dt.timestamp();
+                    if next_shifted || ts <= max_ts {
+                        if ts > max_ts {
+                            max_ts = ts;
+                        }
+                        self.buffered.entry(ts).or_insert(next_dt);
+                    } else {
+                        self.peeked = Some((next_dt, next_shifted));
+                        break;
+                    }
+                }
+            }
+        }
+
+        self.buffered.pop_first().map(|(_, dt)| Ok(dt))
+    }
+}
+
 enum DateStream<'a> {
     Slice { slice: &'a [ZonedDateTime], idx: usize },
-    RRule(Box<RRuleIter<'a>>),
+    RRule(Box<MonotonicRRuleStream<'a>>),
     RSet(Box<RSetIter<'a>>),
 }
 
 impl DateStream<'_> {
-    fn next_item(&mut self) -> Option<Result<ZonedDateTime, RRuleError>> {
+    fn next_item(&mut self, budget: &StepBudget) -> Option<Result<ZonedDateTime, RRuleError>> {
         match self {
             Self::Slice { slice, idx } => {
-                let item = slice.get(*idx).cloned();
-                if item.is_some() {
-                    *idx += 1;
+                let item = slice.get(*idx).cloned()?;
+                if let Err(e) = budget.charge() {
+                    return Some(Err(e));
                 }
-                item.map(Ok)
+                *idx += 1;
+                Some(Ok(item))
             }
-            Self::RRule(it) => it.next(),
+            Self::RRule(it) => it.next_item(),
             Self::RSet(it) => it.next(),
         }
     }
@@ -894,6 +998,7 @@ impl Ord for HeapItem {
 pub struct RSetIter<'a> {
     rset: &'a RSet,
     limits: Limits,
+    budget: StepBudget,
     initialized: bool,
     done: bool,
 
@@ -904,14 +1009,14 @@ pub struct RSetIter<'a> {
     exc_heap: BinaryHeap<Reverse<HeapItem>>,
 
     last_ts: Option<Timestamp>,
-    steps: usize,
 }
 
 impl<'a> RSetIter<'a> {
-    fn new(rset: &'a RSet, limits: Limits) -> Self {
+    fn new(rset: &'a RSet, limits: Limits, budget: StepBudget) -> Self {
         Self {
             rset,
             limits,
+            budget,
             initialized: false,
             done: false,
             inc_streams: Vec::new(),
@@ -919,22 +1024,19 @@ impl<'a> RSetIter<'a> {
             exc_streams: Vec::new(),
             exc_heap: BinaryHeap::new(),
             last_ts: None,
-            steps: 0,
         }
     }
 
     fn bump_steps(&mut self) -> Result<(), RRuleError> {
-        self.steps = self.steps.saturating_add(1);
-        if self.steps > self.limits.max_steps() {
+        if let Err(e) = self.budget.charge() {
             self.done = true;
-            return Err(RRuleError::StepLimitExceeded {
-                limit: self.limits.max_steps(),
-            });
+            return Err(e);
         }
         Ok(())
     }
 
     fn init(&mut self) -> Result<(), RRuleError> {
+        let max_window = self.limits.max_timeset_size().max(1);
         // Build inclusion streams: rdates first (stream 0), then rrules (matches PHP order).
         self.inc_streams.push(DateStream::Slice {
             slice: &self.rset.rdates,
@@ -942,12 +1044,17 @@ impl<'a> RSetIter<'a> {
         });
         for rule in &self.rset.rrules {
             self.inc_streams.push(match rule {
-                RSetRule::RRule(r) => DateStream::RRule(Box::new(r.iter_with_limits(self.limits))),
-                RSetRule::RSet(s) => DateStream::RSet(Box::new(s.iter_with_limits(self.limits))),
+                RSetRule::RRule(r) => DateStream::RRule(Box::new(MonotonicRRuleStream::new(
+                    r.iter_with_budget(self.limits, self.budget.clone()),
+                    max_window,
+                ))),
+                RSetRule::RSet(s) => {
+                    DateStream::RSet(Box::new(s.iter_with_budget(self.limits, self.budget.clone())))
+                }
             });
         }
         for id in 0..self.inc_streams.len() {
-            if let Some(first) = self.inc_streams[id].next_item() {
+            if let Some(first) = self.inc_streams[id].next_item(&self.budget) {
                 let value = first?;
                 self.inc_heap.push(Reverse(HeapItem {
                     ts: value.timestamp(),
@@ -964,12 +1071,17 @@ impl<'a> RSetIter<'a> {
         });
         for exrule in &self.rset.exrules {
             self.exc_streams.push(match exrule {
-                RSetRule::RRule(r) => DateStream::RRule(Box::new(r.iter_with_limits(self.limits))),
-                RSetRule::RSet(s) => DateStream::RSet(Box::new(s.iter_with_limits(self.limits))),
+                RSetRule::RRule(r) => DateStream::RRule(Box::new(MonotonicRRuleStream::new(
+                    r.iter_with_budget(self.limits, self.budget.clone()),
+                    max_window,
+                ))),
+                RSetRule::RSet(s) => {
+                    DateStream::RSet(Box::new(s.iter_with_budget(self.limits, self.budget.clone())))
+                }
             });
         }
         for id in 0..self.exc_streams.len() {
-            if let Some(first) = self.exc_streams[id].next_item() {
+            if let Some(first) = self.exc_streams[id].next_item(&self.budget) {
                 let value = first?;
                 self.exc_heap.push(Reverse(HeapItem {
                     ts: value.timestamp(),
@@ -991,7 +1103,7 @@ impl<'a> RSetIter<'a> {
             if top.ts < ts {
                 self.bump_steps()?;
                 if let Some(Reverse(popped)) = self.exc_heap.pop()
-                    && let Some(next_item) = self.exc_streams[popped.stream_id].next_item()
+                    && let Some(next_item) = self.exc_streams[popped.stream_id].next_item(&self.budget)
                 {
                     let value = next_item?;
                     self.exc_heap.push(Reverse(HeapItem {
@@ -1033,7 +1145,7 @@ impl Iterator for RSetIter<'_> {
             }
 
             // Advance only the stream we popped from, keeping heap memory O(k).
-            if let Some(next_item) = self.inc_streams[item.stream_id].next_item() {
+            if let Some(next_item) = self.inc_streams[item.stream_id].next_item(&self.budget) {
                 match next_item {
                     Ok(value) => {
                         self.inc_heap.push(Reverse(HeapItem {

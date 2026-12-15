@@ -1,5 +1,7 @@
 //! RFC 5545 parser helpers corresponding to PHP's `RRule\RfcParser` and `RRule::parseDate`.
 
+use std::collections::BTreeSet;
+
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::{Offset, TimeZone};
 use jiff::{Timestamp, ZonedDateTime};
@@ -9,6 +11,21 @@ use crate::limits::Limits;
 use crate::types::{ByWeekday, Frequency, ParsedRecurrence, RRuleParts, Weekday};
 use crate::tzdata_generated::map_windows_timezone;
 use crate::{RRule, RSet};
+
+/// Maximum length of untrusted input echoed in error messages.
+const MAX_ERROR_SNIPPET_BYTES: usize = 64;
+
+/// Truncates an untrusted string cleanly on a UTF-8 boundary for safe error formatting.
+pub(crate) fn bounded_snippet(s: &str) -> String {
+    if s.len() <= MAX_ERROR_SNIPPET_BYTES {
+        return s.to_owned();
+    }
+    let mut end = MAX_ERROR_SNIPPET_BYTES;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}...", &s[..end])
+}
 
 /// A parsed RFC 5545 content line (`NAME;PARAM=VAL:VALUE`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,14 +39,14 @@ pub struct RfcLine {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum DtStartKind {
+pub(crate) enum DtStartKind {
     Date,
     LocalTime,
     Utc,
     Tzid,
 }
 
-/// Validates input byte length and rejects NUL bytes.
+/// Validates input byte length and rejects NUL and disallowed ASCII control characters.
 pub(crate) fn check_input_bytes(input: &str, limits: &Limits) -> Result<(), RRuleError> {
     if input.len() > limits.max_input_bytes() {
         return Err(RRuleError::InputLimitExceeded {
@@ -38,15 +55,22 @@ pub(crate) fn check_input_bytes(input: &str, limits: &Limits) -> Result<(), RRul
             limit: limits.max_input_bytes(),
         });
     }
-    if input.as_bytes().contains(&0) {
-        return Err(RRuleError::InvalidSyntax(
-            "input must not contain NUL bytes".to_owned(),
-        ));
+    for &b in input.as_bytes() {
+        if b == 0 {
+            return Err(RRuleError::InvalidSyntax(
+                "input must not contain NUL bytes".to_owned(),
+            ));
+        }
+        if (b < 0x20 && b != b'\n' && b != b'\r' && b != b'\t') || b == 0x7f {
+            return Err(RRuleError::InvalidSyntax(
+                "input contains disallowed control characters".to_owned(),
+            ));
+        }
     }
     Ok(())
 }
 
-/// Ensures a `ZonedDateTime` date-time has zero sub-second nanoseconds and lies within the configured year range.
+/// Ensures a `ZonedDateTime` has zero sub-second nanoseconds and lies within the configured year range.
 pub(crate) fn normalize_zdt(dt: &ZonedDateTime, limits: &Limits) -> Result<ZonedDateTime, RRuleError> {
     let year = dt.year();
     if year < limits.min_year() || year > limits.max_year() {
@@ -69,11 +93,17 @@ pub(crate) fn normalize_zdt(dt: &ZonedDateTime, limits: &Limits) -> Result<Zoned
 ///
 /// Corresponds to PHP's `RfcParser::parseTimeZone()`.
 pub fn parse_timezone(tzid: &str) -> Result<TimeZone, RRuleError> {
-    let trimmed = tzid.trim();
-    if trimmed.is_empty() || trimmed.len() > 128 || trimmed.bytes().any(|b| b < 0x20 || b == 0x7f) {
+    if tzid.len() > 128 || tzid.bytes().any(|b| b < 0x20 || b == 0x7f) {
         return Err(RRuleError::InvalidTimeZone(format!(
-            "invalid timezone identifier: {tzid:?}"
+            "invalid timezone identifier: {:?}",
+            bounded_snippet(tzid)
         )));
+    }
+    let trimmed = tzid.trim();
+    if trimmed.is_empty() {
+        return Err(RRuleError::InvalidTimeZone(
+            "timezone identifier must not be empty".to_owned(),
+        ));
     }
 
     if trimmed.eq_ignore_ascii_case("UTC")
@@ -90,15 +120,20 @@ pub fn parse_timezone(tzid: &str) -> Result<TimeZone, RRuleError> {
     if let Some(iana) = map_windows_timezone(trimmed) {
         return TimeZone::get(iana).map_err(|_| {
             RRuleError::InvalidTimeZone(format!(
-                "mapped Windows timezone {trimmed:?} -> {iana:?} not found"
+                "mapped Windows timezone {:?} -> {iana:?} not found",
+                bounded_snippet(trimmed)
             ))
         });
     }
 
-    TimeZone::get(trimmed).map_err(|_| RRuleError::InvalidTimeZone(format!("unknown timezone: {trimmed:?}")))
+    TimeZone::get(trimmed)
+        .map_err(|_| RRuleError::InvalidTimeZone(format!("unknown timezone: {:?}", bounded_snippet(trimmed))))
 }
 
 fn parse_fixed_offset(s: &str) -> Option<Offset> {
+    if !s.is_ascii() {
+        return None;
+    }
     let bytes = s.as_bytes();
     if bytes.is_empty() || (bytes[0] != b'+' && bytes[0] != b'-') {
         return None;
@@ -138,8 +173,8 @@ pub fn parse_timestamp(seconds: i64) -> Result<ZonedDateTime, RRuleError> {
     Ok(ts.to_zoned_datetime(TimeZone::UTC))
 }
 
-/// Parses an RFC 5545 or ISO-8601 date / date-time string into a [`ZonedDateTime`] value with sub-second
-/// precision stripped (matching PHP's `RRule::parseDate()`).
+/// Parses an RFC 5545 or ISO-8601 date / date-time string into a [`ZonedDateTime`] value with
+/// sub-second precision stripped (matching PHP's `RRule::parseDate()`).
 ///
 /// Floating date-times and date-only values default to UTC.
 pub fn parse_date(input: &str) -> Result<ZonedDateTime, RRuleError> {
@@ -152,9 +187,15 @@ pub fn parse_date_with_timezone(
     input: &str,
     default_tz: Option<&TimeZone>,
 ) -> Result<ZonedDateTime, RRuleError> {
+    if input.len() > 64 || !input.is_ascii() || input.bytes().any(|b| b < 0x20 || b == 0x7f) {
+        return Err(RRuleError::InvalidDate(format!(
+            "invalid date: {:?}",
+            bounded_snippet(input)
+        )));
+    }
     let s = input.trim();
-    if s.is_empty() || s.len() > 64 || s.bytes().any(|b| b < 0x20 || b == 0x7f) {
-        return Err(RRuleError::InvalidDate(format!("invalid date: {input:?}")));
+    if s.is_empty() {
+        return Err(RRuleError::InvalidDate("empty date string".to_owned()));
     }
 
     // 1. RFC 5545 basic formats: YYYYMMDD, YYYYMMDDTHHMMSS, YYYYMMDDTHHMMSSZ
@@ -170,7 +211,8 @@ pub fn parse_date_with_timezone(
     }
 
     Err(RRuleError::InvalidDate(format!(
-        "failed to parse date: {input:?}"
+        "failed to parse date: {:?}",
+        bounded_snippet(input)
     )))
 }
 
@@ -178,6 +220,9 @@ fn try_parse_rfc5545_basic(
     s: &str,
     default_tz: Option<&TimeZone>,
 ) -> Result<Option<ZonedDateTime>, RRuleError> {
+    if !s.is_ascii() {
+        return Ok(None);
+    }
     let bytes = s.as_bytes();
     if bytes.len() == 8 && bytes.iter().all(u8::is_ascii_digit) {
         let date = parse_ymd_digits(&s[0..4], &s[4..6], &s[6..8])?;
@@ -221,8 +266,17 @@ fn try_parse_iso_extended(
     s: &str,
     default_tz: Option<&TimeZone>,
 ) -> Result<Option<ZonedDateTime>, RRuleError> {
+    if !s.is_ascii() {
+        return Ok(None);
+    }
     let bytes = s.as_bytes();
-    if bytes.len() < 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+    if bytes.len() < 10
+        || !bytes[0..4].iter().all(u8::is_ascii_digit)
+        || bytes[4] != b'-'
+        || !bytes[5..7].iter().all(u8::is_ascii_digit)
+        || bytes[7] != b'-'
+        || !bytes[8..10].iter().all(u8::is_ascii_digit)
+    {
         return Ok(None);
     }
     let date = parse_ymd_digits(&s[0..4], &s[5..7], &s[8..10])?;
@@ -238,22 +292,26 @@ fn try_parse_iso_extended(
         return Ok(None);
     }
     let rest = &s[11..];
-    if rest.len() < 8 {
-        return Ok(None);
-    }
     let rb = rest.as_bytes();
-    if rb[2] != b':' || rb[5] != b':' {
+    if rb.len() < 8
+        || !rb[0..2].iter().all(u8::is_ascii_digit)
+        || rb[2] != b':'
+        || !rb[3..5].iter().all(u8::is_ascii_digit)
+        || rb[5] != b':'
+        || !rb[6..8].iter().all(u8::is_ascii_digit)
+    {
         return Ok(None);
     }
     let time = parse_hms_digits(&rest[0..2], &rest[3..5], &rest[6..8])?;
     let mut tail = &rest[8..];
 
-    // Strip optional fractional seconds (matching PHP RRule::parseDate microsecond stripping)
+    // Strip optional fractional seconds (matching PHP RRule::parseDate microsecond stripping).
     if let Some(after_dot) = tail.strip_prefix('.') {
         let frac_len = after_dot.bytes().take_while(u8::is_ascii_digit).count();
         if frac_len == 0 {
             return Err(RRuleError::InvalidDate(format!(
-                "invalid fractional seconds in {s:?}"
+                "invalid fractional seconds in {:?}",
+                bounded_snippet(s)
             )));
         }
         tail = &after_dot[frac_len..];
@@ -303,9 +361,12 @@ fn parse_hms_digits(h: &str, m: &str, s: &str) -> Result<Time, RRuleError> {
         .map_err(|e| RRuleError::InvalidDate(format!("invalid time {h}:{m}:{s}: {e}")))
 }
 
-/// Checks if a string matches PHP's strict RFC 5545 basic date / date-time form
+/// Checks if a string matches RFC 5545 basic date / date-time form
 /// (`YYYYMMDD`, `YYYYMMDDTHHMMSS`, or `YYYYMMDDTHHMMSSZ`).
 fn is_valid_rfc5545_date_token(s: &str) -> bool {
+    if !s.is_ascii() {
+        return false;
+    }
     let b = s.as_bytes();
     match b.len() {
         8 => b.iter().all(u8::is_ascii_digit),
@@ -322,16 +383,96 @@ fn is_valid_rfc5545_date_token(s: &str) -> bool {
     }
 }
 
+/// Validates and parses a single `DTSTART` RFC 5545 property line into `(ZonedDateTime, DtStartKind)`.
+pub(crate) fn parse_dtstart_property(
+    property: &RfcLine,
+    limits: &Limits,
+) -> Result<(ZonedDateTime, DtStartKind), RRuleError> {
+    if !is_valid_rfc5545_date_token(&property.value) {
+        return Err(RRuleError::InvalidDate(format!(
+            "invalid DTSTART property: {:?}",
+            bounded_snippet(&property.value)
+        )));
+    }
+    let mut tz: Option<TimeZone> = None;
+    let mut tzid_seen = false;
+    for (k, v) in &property.params {
+        if k.eq_ignore_ascii_case("TZID") {
+            if property.value.contains('Z') {
+                return Err(RRuleError::InvalidDate(
+                    "TZID must not be applied when time is specified in UTC".to_owned(),
+                ));
+            }
+            if !property.value.contains('T') {
+                return Err(RRuleError::InvalidDate(
+                    "TZID must not be specified when there is no time component".to_owned(),
+                ));
+            }
+            tz = Some(parse_timezone(v)?);
+            tzid_seen = true;
+        } else if k.eq_ignore_ascii_case("VALUE")
+            && !v.eq_ignore_ascii_case("DATE")
+            && !v.eq_ignore_ascii_case("DATE-TIME")
+        {
+            return Err(RRuleError::InvalidSyntax(format!(
+                "invalid VALUE parameter on DTSTART: {:?}",
+                bounded_snippet(v)
+            )));
+        }
+    }
+    let kind = if tzid_seen {
+        DtStartKind::Tzid
+    } else if property.value.contains('T') {
+        if property.value.contains('Z') {
+            DtStartKind::Utc
+        } else {
+            DtStartKind::LocalTime
+        }
+    } else {
+        DtStartKind::Date
+    };
+    let parsed = parse_date_with_timezone(&property.value, tz.as_ref())?;
+    let normalized = normalize_zdt(&parsed, limits)?;
+    Ok((normalized, kind))
+}
+
+fn validate_until_against_dtstart(
+    until_raw: &str,
+    dtstart_kind: Option<DtStartKind>,
+) -> Result<(), RRuleError> {
+    if let Some(kind) = dtstart_kind {
+        match kind {
+            DtStartKind::Date => {
+                if until_raw.contains('T') {
+                    return Err(RRuleError::InvalidDate(
+                        "UNTIL must be a date when DTSTART is a date".to_owned(),
+                    ));
+                }
+            }
+            DtStartKind::LocalTime => {
+                if !until_raw.contains('T') || until_raw.contains('Z') {
+                    return Err(RRuleError::InvalidDate(
+                        "UNTIL must be local date-time when DTSTART is local date-time".to_owned(),
+                    ));
+                }
+            }
+            DtStartKind::Utc | DtStartKind::Tzid => {
+                if !until_raw.contains('T') || !until_raw.contains('Z') {
+                    return Err(RRuleError::InvalidDate(
+                        "UNTIL must be UTC date-time when DTSTART is UTC or has TZID".to_owned(),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Parses a single RFC 5545 property line into its name, parameters, and value, corresponding to
 /// PHP's `RfcParser::parseLine()`.
 pub fn parse_line(line: &str, default_name: Option<&str>, limits: &Limits) -> Result<RfcLine, RRuleError> {
     check_input_bytes(line, limits)?;
     let trimmed = line.trim();
-    if trimmed.bytes().any(|b| b < 0x20 && b != b'\t') {
-        return Err(RRuleError::InvalidSyntax(
-            "RFC line contains disallowed control characters".to_owned(),
-        ));
-    }
 
     if let Some((head, value)) = trimmed.split_once(':') {
         let mut iter = head.split(';');
@@ -352,12 +493,14 @@ pub fn parse_line(line: &str, default_name: Option<&str>, limits: &Limits) -> Re
             }
             let Some((k, v)) = pair.split_once('=') else {
                 return Err(RRuleError::InvalidSyntax(format!(
-                    "invalid property parameter: {pair:?}"
+                    "invalid property parameter: {:?}",
+                    bounded_snippet(pair)
                 )));
             };
             if v.contains('=') {
                 return Err(RRuleError::InvalidSyntax(format!(
-                    "invalid property parameter: {pair:?}"
+                    "invalid property parameter: {:?}",
+                    bounded_snippet(pair)
                 )));
             }
             params.push((k.trim().to_owned(), v.trim().to_owned()));
@@ -378,6 +521,27 @@ pub fn parse_line(line: &str, default_name: Option<&str>, limits: &Limits) -> Re
             "missing property name followed by ':'".to_owned(),
         ))
     }
+}
+
+/// Splits `input` by `sep` while enforcing `max_count` incrementally without allocating beyond the cap.
+pub(crate) fn split_bounded_count<'a>(
+    input: &'a str,
+    sep: char,
+    max_count: usize,
+    kind: &'static str,
+) -> Result<Vec<&'a str>, RRuleError> {
+    let mut items = Vec::new();
+    for part in input.split(sep) {
+        if items.len() >= max_count {
+            return Err(RRuleError::InputLimitExceeded {
+                kind,
+                actual: items.len() + 1,
+                limit: max_count,
+            });
+        }
+        items.push(part);
+    }
+    Ok(items)
 }
 
 /// Parses an RFC 5545 `RRULE` (optionally preceded by `DTSTART`) into [`RRuleParts`],
@@ -416,14 +580,7 @@ fn parse_rrule_parts_internal(
         return Err(RRuleError::InvalidRule("empty RRULE string".to_owned()));
     }
 
-    let raw_lines: Vec<&str> = trimmed.split('\n').collect();
-    if raw_lines.len() > limits.max_lines() {
-        return Err(RRuleError::InputLimitExceeded {
-            kind: "lines",
-            actual: raw_lines.len(),
-            limit: limits.max_lines(),
-        });
-    }
+    let raw_lines = split_bounded_count(trimmed, '\n', limits.max_lines(), "lines")?;
 
     let mut dtstart: Option<ZonedDateTime> = None;
     let mut dtstart_kind: Option<DtStartKind> = None;
@@ -438,6 +595,7 @@ fn parse_rrule_parts_internal(
 
     let mut freq: Option<Frequency> = None;
     let mut until: Option<ZonedDateTime> = None;
+    let mut until_raw: Option<String> = None;
     let mut count: Option<usize> = None;
     let mut interval: u32 = 1;
     let mut wkst: Weekday = Weekday::Monday;
@@ -464,51 +622,9 @@ fn parse_rrule_parts_internal(
                         "too many DTSTART properties (there can be only one)".to_owned(),
                     ));
                 }
-                if !is_valid_rfc5545_date_token(&property.value) {
-                    return Err(RRuleError::InvalidDate(format!(
-                        "invalid DTSTART property: {:?}",
-                        property.value
-                    )));
-                }
-                let mut tz: Option<TimeZone> = None;
-                let mut tzid_seen = false;
-                for (k, v) in &property.params {
-                    if k.eq_ignore_ascii_case("TZID") {
-                        if property.value.contains('Z') {
-                            return Err(RRuleError::InvalidDate(
-                                "TZID must not be applied when time is specified in UTC".to_owned(),
-                            ));
-                        }
-                        if !property.value.contains('T') {
-                            return Err(RRuleError::InvalidDate(
-                                "TZID must not be specified when there is no time component".to_owned(),
-                            ));
-                        }
-                        tz = Some(parse_timezone(v)?);
-                        tzid_seen = true;
-                    } else if k.eq_ignore_ascii_case("VALUE") {
-                        // VALUE=DATE or VALUE=DATE-TIME accepted
-                        if !v.eq_ignore_ascii_case("DATE") && !v.eq_ignore_ascii_case("DATE-TIME") {
-                            return Err(RRuleError::InvalidSyntax(format!(
-                                "invalid VALUE parameter on DTSTART: {v:?}"
-                            )));
-                        }
-                    }
-                }
-                let kind = if tzid_seen {
-                    DtStartKind::Tzid
-                } else if property.value.contains('T') {
-                    if property.value.contains('Z') {
-                        DtStartKind::Utc
-                    } else {
-                        DtStartKind::LocalTime
-                    }
-                } else {
-                    DtStartKind::Date
-                };
+                let (parsed, kind) = parse_dtstart_property(&property, limits)?;
+                dtstart = Some(parsed);
                 dtstart_kind = Some(kind);
-                let parsed = parse_date_with_timezone(&property.value, tz.as_ref())?;
-                dtstart = Some(normalize_zdt(&parsed, limits)?);
             }
             "RRULE" | "EXRULE" => {
                 nb_rrule += 1;
@@ -517,88 +633,77 @@ fn parse_rrule_parts_internal(
                         "too many RRULE properties (there can be only one)".to_owned(),
                     ));
                 }
-                let pairs: Vec<&str> = property.value.split(';').collect();
-                if pairs.len() > limits.max_parts_per_line() {
-                    return Err(RRuleError::InputLimitExceeded {
-                        kind: "rrule_parts",
-                        actual: pairs.len(),
-                        limit: limits.max_parts_per_line(),
-                    });
-                }
+                let pairs =
+                    split_bounded_count(&property.value, ';', limits.max_parts_per_line(), "rrule_parts")?;
+                let mut seen_keys: BTreeSet<String> = BTreeSet::new();
                 for pair in pairs {
                     let Some((raw_key, raw_val)) = pair.split_once('=') else {
                         return Err(RRuleError::InvalidSyntax(format!(
-                            "malformed RRULE part: {pair:?}"
+                            "malformed RRULE part: {:?}",
+                            bounded_snippet(pair)
                         )));
                     };
                     if raw_val.contains('=') {
                         return Err(RRuleError::InvalidSyntax(format!(
-                            "malformed RRULE part: {pair:?}"
+                            "malformed RRULE part: {:?}",
+                            bounded_snippet(pair)
                         )));
                     }
                     let key = raw_key.trim().to_ascii_uppercase();
+                    if !seen_keys.insert(key.clone()) {
+                        return Err(RRuleError::InvalidRule(format!(
+                            "duplicate RRULE parameter: {}",
+                            bounded_snippet(&key)
+                        )));
+                    }
                     let val = raw_val.trim();
                     match key.as_str() {
                         "FREQ" => {
                             freq = Some(Frequency::from_rfc_name(val)?);
                         }
                         "INTERVAL" => {
-                            let parsed: i64 = val
-                                .parse()
-                                .map_err(|_| RRuleError::InvalidRule(format!("invalid INTERVAL: {val:?}")))?;
+                            let parsed: i64 = val.parse().map_err(|_| {
+                                RRuleError::InvalidRule(format!(
+                                    "invalid INTERVAL: {:?}",
+                                    bounded_snippet(val)
+                                ))
+                            })?;
                             if parsed < 1 || parsed > i64::from(u32::MAX) {
                                 return Err(RRuleError::InvalidRule(format!(
-                                    "INTERVAL must be a positive integer: {val:?}"
+                                    "INTERVAL must be a positive integer: {:?}",
+                                    bounded_snippet(val)
                                 )));
                             }
                             interval = parsed as u32;
                         }
                         "COUNT" => {
-                            let parsed: i64 = val
-                                .parse()
-                                .map_err(|_| RRuleError::InvalidRule(format!("invalid COUNT: {val:?}")))?;
+                            let parsed: i64 = val.parse().map_err(|_| {
+                                RRuleError::InvalidRule(format!("invalid COUNT: {:?}", bounded_snippet(val)))
+                            })?;
                             if parsed < 1 {
                                 return Err(RRuleError::InvalidRule(format!(
-                                    "COUNT must be a positive integer: {val:?}"
+                                    "COUNT must be a positive integer: {:?}",
+                                    bounded_snippet(val)
                                 )));
                             }
                             let c = usize::try_from(parsed).map_err(|_| {
-                                RRuleError::InvalidRule(format!("COUNT out of range: {val:?}"))
+                                RRuleError::InvalidRule(format!(
+                                    "COUNT out of range: {:?}",
+                                    bounded_snippet(val)
+                                ))
                             })?;
                             count = Some(c);
                         }
                         "UNTIL" => {
                             if !is_valid_rfc5545_date_token(val) {
-                                return Err(RRuleError::InvalidDate(format!("invalid UNTIL value: {val:?}")));
-                            }
-                            if let Some(kind) = dtstart_kind {
-                                match kind {
-                                    DtStartKind::Date => {
-                                        if val.contains('T') {
-                                            return Err(RRuleError::InvalidDate(
-                                                "UNTIL must be a date when DTSTART is a date".to_owned(),
-                                            ));
-                                        }
-                                    }
-                                    DtStartKind::LocalTime => {
-                                        if !val.contains('T') || val.contains('Z') {
-                                            return Err(RRuleError::InvalidDate(
-                                                "UNTIL must be local date-time when DTSTART is local date-time".to_owned(),
-                                            ));
-                                        }
-                                    }
-                                    DtStartKind::Utc | DtStartKind::Tzid => {
-                                        if !val.contains('T') || !val.contains('Z') {
-                                            return Err(RRuleError::InvalidDate(
-                                                "UNTIL must be UTC date-time when DTSTART is UTC or has TZID"
-                                                    .to_owned(),
-                                            ));
-                                        }
-                                    }
-                                }
+                                return Err(RRuleError::InvalidDate(format!(
+                                    "invalid UNTIL value: {:?}",
+                                    bounded_snippet(val)
+                                )));
                             }
                             let parsed = parse_date(val)?;
                             until = Some(normalize_zdt(&parsed, limits)?);
+                            until_raw = Some(val.to_owned());
                         }
                         "DTSTART" => {
                             if dtstart.is_some() {
@@ -608,6 +713,15 @@ fn parse_rrule_parts_internal(
                             }
                             let parsed = parse_date(val)?;
                             dtstart = Some(normalize_zdt(&parsed, limits)?);
+                            dtstart_kind = Some(if val.contains('T') {
+                                if val.contains('Z') {
+                                    DtStartKind::Utc
+                                } else {
+                                    DtStartKind::LocalTime
+                                }
+                            } else {
+                                DtStartKind::Date
+                            });
                         }
                         "WKST" => {
                             wkst = Weekday::from_rfc_name(val)?;
@@ -637,7 +751,7 @@ fn parse_rrule_parts_internal(
                             by_set_pos = Some(parse_i16_nonzero_list(val, -366, 366, "BYSETPOS", limits)?);
                         }
                         "BYDAY" => {
-                            let items = split_bounded(val, ',', limits)?;
+                            let items = split_bounded_count(val, ',', limits.max_list_items(), "list_items")?;
                             let mut parsed_days = Vec::with_capacity(items.len());
                             let mut raw_tokens = Vec::with_capacity(items.len());
                             for item in items {
@@ -649,17 +763,26 @@ fn parse_rrule_parts_internal(
                             raw_by_day_tokens = Some(raw_tokens);
                         }
                         other => {
-                            return Err(RRuleError::InvalidRule(format!("unsupported parameter: {other}")));
+                            return Err(RRuleError::InvalidRule(format!(
+                                "unsupported parameter: {}",
+                                bounded_snippet(other)
+                            )));
                         }
                     }
                 }
             }
             other => {
                 return Err(RRuleError::InvalidSyntax(format!(
-                    "unsupported RFC property: {other}"
+                    "unsupported RFC property: {}",
+                    bounded_snippet(other)
                 )));
             }
         }
+    }
+
+    // Validate cross-field UNTIL vs DTSTART compatibility regardless of property line order.
+    if let Some(raw_u) = &until_raw {
+        validate_until_against_dtstart(raw_u, dtstart_kind)?;
     }
 
     let Some(freq) = freq else {
@@ -688,32 +811,18 @@ fn parse_rrule_parts_internal(
     })
 }
 
-fn split_bounded<'a>(input: &'a str, sep: char, limits: &Limits) -> Result<Vec<&'a str>, RRuleError> {
-    let mut items = Vec::new();
-    for part in input.split(sep) {
-        if items.len() >= limits.max_list_items() {
-            return Err(RRuleError::InputLimitExceeded {
-                kind: "list_items",
-                actual: items.len() + 1,
-                limit: limits.max_list_items(),
-            });
-        }
-        items.push(part);
-    }
-    Ok(items)
-}
-
 fn parse_u8_list(val: &str, min: u8, max: u8, name: &str, limits: &Limits) -> Result<Vec<u8>, RRuleError> {
-    let items = split_bounded(val, ',', limits)?;
+    let items = split_bounded_count(val, ',', limits.max_list_items(), "list_items")?;
     let mut out = Vec::with_capacity(items.len());
     for item in items {
         let trimmed = item.trim();
-        let n: i64 = trimmed
-            .parse()
-            .map_err(|_| RRuleError::InvalidRule(format!("invalid {name} value: {trimmed:?}")))?;
+        let n: i64 = trimmed.parse().map_err(|_| {
+            RRuleError::InvalidRule(format!("invalid {name} value: {:?}", bounded_snippet(trimmed)))
+        })?;
         if n < i64::from(min) || n > i64::from(max) {
             return Err(RRuleError::InvalidRule(format!(
-                "invalid {name} value: {trimmed:?}"
+                "invalid {name} value: {:?}",
+                bounded_snippet(trimmed)
             )));
         }
         out.push(n as u8);
@@ -728,16 +837,17 @@ fn parse_i8_nonzero_list(
     name: &str,
     limits: &Limits,
 ) -> Result<Vec<i8>, RRuleError> {
-    let items = split_bounded(val, ',', limits)?;
+    let items = split_bounded_count(val, ',', limits.max_list_items(), "list_items")?;
     let mut out = Vec::with_capacity(items.len());
     for item in items {
         let trimmed = item.trim();
-        let n: i64 = trimmed
-            .parse()
-            .map_err(|_| RRuleError::InvalidRule(format!("invalid {name} value: {trimmed:?}")))?;
+        let n: i64 = trimmed.parse().map_err(|_| {
+            RRuleError::InvalidRule(format!("invalid {name} value: {:?}", bounded_snippet(trimmed)))
+        })?;
         if n == 0 || n < i64::from(min) || n > i64::from(max) {
             return Err(RRuleError::InvalidRule(format!(
-                "invalid {name} value: {trimmed:?}"
+                "invalid {name} value: {:?}",
+                bounded_snippet(trimmed)
             )));
         }
         out.push(n as i8);
@@ -752,16 +862,17 @@ fn parse_i16_nonzero_list(
     name: &str,
     limits: &Limits,
 ) -> Result<Vec<i16>, RRuleError> {
-    let items = split_bounded(val, ',', limits)?;
+    let items = split_bounded_count(val, ',', limits.max_list_items(), "list_items")?;
     let mut out = Vec::with_capacity(items.len());
     for item in items {
         let trimmed = item.trim();
-        let n: i64 = trimmed
-            .parse()
-            .map_err(|_| RRuleError::InvalidRule(format!("invalid {name} value: {trimmed:?}")))?;
+        let n: i64 = trimmed.parse().map_err(|_| {
+            RRuleError::InvalidRule(format!("invalid {name} value: {:?}", bounded_snippet(trimmed)))
+        })?;
         if n == 0 || n < i64::from(min) || n > i64::from(max) {
             return Err(RRuleError::InvalidRule(format!(
-                "invalid {name} value: {trimmed:?}"
+                "invalid {name} value: {:?}",
+                bounded_snippet(trimmed)
             )));
         }
         out.push(n as i16);
@@ -778,7 +889,7 @@ pub fn parse_rdate_line(line: &str, limits: &Limits) -> Result<Vec<ZonedDateTime
     if !property.name.eq_ignore_ascii_case("RDATE") {
         return Err(RRuleError::InvalidSyntax(format!(
             "expected RDATE property, got {:?}",
-            property.name
+            bounded_snippet(&property.name)
         )));
     }
     let mut is_period = false;
@@ -791,26 +902,29 @@ pub fn parse_rdate_line(line: &str, limits: &Limits) -> Result<Vec<ZonedDateTime
                 "PERIOD" => is_period = true,
                 _ => {
                     return Err(RRuleError::InvalidSyntax(format!(
-                        "unknown VALUE parameter for RDATE: {v:?}"
+                        "unknown VALUE parameter for RDATE: {:?}",
+                        bounded_snippet(v)
                     )));
                 }
             },
             _ => {
                 return Err(RRuleError::InvalidSyntax(format!(
-                    "unknown property parameter on RDATE: {k:?}"
+                    "unknown property parameter on RDATE: {:?}",
+                    bounded_snippet(k)
                 )));
             }
         }
     }
 
-    let items = split_bounded(&property.value, ',', limits)?;
+    let items = split_bounded_count(&property.value, ',', limits.max_list_items(), "list_items")?;
     let mut dates = Vec::new();
     for raw in items {
         let val = raw.trim();
         if is_period {
             if !val.contains('/') {
                 return Err(RRuleError::InvalidSyntax(format!(
-                    "invalid period in RDATE: {val:?}"
+                    "invalid period in RDATE: {:?}",
+                    bounded_snippet(val)
                 )));
             }
             // VALUE=PERIOD is unsupported and ignored, matching PHP.
@@ -839,7 +953,7 @@ pub fn parse_exdate_line(line: &str, limits: &Limits) -> Result<Vec<ZonedDateTim
     if !property.name.eq_ignore_ascii_case("EXDATE") {
         return Err(RRuleError::InvalidSyntax(format!(
             "expected EXDATE property, got {:?}",
-            property.name
+            bounded_snippet(&property.name)
         )));
     }
     let mut tz: Option<TimeZone> = None;
@@ -849,13 +963,14 @@ pub fn parse_exdate_line(line: &str, limits: &Limits) -> Result<Vec<ZonedDateTim
             "VALUE" => {}
             _ => {
                 return Err(RRuleError::InvalidSyntax(format!(
-                    "unknown property parameter on EXDATE: {k:?}"
+                    "unknown property parameter on EXDATE: {:?}",
+                    bounded_snippet(k)
                 )));
             }
         }
     }
 
-    let items = split_bounded(&property.value, ',', limits)?;
+    let items = split_bounded_count(&property.value, ',', limits.max_list_items(), "list_items")?;
     let mut dates = Vec::with_capacity(items.len());
     for raw in items {
         let val = raw.trim();

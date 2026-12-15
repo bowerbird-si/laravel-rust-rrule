@@ -2,10 +2,12 @@
 
 use std::collections::{BTreeSet, VecDeque};
 use std::fmt;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
 
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::TimeZone;
-use jiff::{Timestamp, ToSpan, ZonedDateTime};
+use jiff::{Span, Timestamp, ZonedDateTime};
 
 use crate::error::RRuleError;
 use crate::human::{HumanReadableOptions, format_human_readable};
@@ -26,6 +28,39 @@ const MAX_CYCLES_DAILY: usize = 10_227;
 const MAX_CYCLES_HOURLY: usize = 24;
 const MAX_CYCLES_MINUTELY: usize = 1_440;
 const MAX_CYCLES_SECONDLY: usize = 86_400;
+
+/// Shared work budget enforced across a single recurrence query, including nested [`crate::RSet`]
+/// streams and membership fallbacks.
+#[derive(Debug, Clone)]
+pub(crate) struct StepBudget {
+    steps: Arc<AtomicUsize>,
+    limit: usize,
+}
+
+impl StepBudget {
+    pub(crate) fn new(limit: usize) -> Self {
+        Self {
+            steps: Arc::new(AtomicUsize::new(0)),
+            limit,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn charge(&self) -> Result<(), RRuleError> {
+        let current = self.steps.load(AtomicOrdering::Relaxed);
+        if current >= self.limit {
+            return Err(RRuleError::StepLimitExceeded { limit: self.limit });
+        }
+        self.steps.store(current + 1, AtomicOrdering::Relaxed);
+        Ok(())
+    }
+}
+
+fn push_unique<T: PartialEq>(vec: &mut Vec<T>, item: T) {
+    if !vec.contains(&item) {
+        vec.push(item);
+    }
+}
 
 /// Returns `true` if `year` is a Gregorian leap year.
 #[must_use]
@@ -230,7 +265,7 @@ impl RRule {
             }
         }
 
-        // Validate and split BYDAY
+        // Validate and split BYDAY (deduplicated, preserving first-seen order)
         let mut byweekday = Vec::new();
         let mut byweekday_nth = Vec::new();
         if let Some(days) = &eff_byday {
@@ -240,9 +275,9 @@ impl RRule {
                     if n == 0 || !(-53..=53).contains(&n) {
                         return Err(RRuleError::InvalidRule(format!("invalid BYDAY: {bw}")));
                     }
-                    byweekday_nth.push((bw.weekday().iso_number(), n));
+                    push_unique(&mut byweekday_nth, (bw.weekday().iso_number(), n));
                 } else {
-                    byweekday.push(bw.weekday().iso_number());
+                    push_unique(&mut byweekday, bw.weekday().iso_number());
                 }
             }
             if !byweekday_nth.is_empty() {
@@ -260,7 +295,7 @@ impl RRule {
             }
         }
 
-        // Validate and split BYMONTHDAY
+        // Validate and split BYMONTHDAY (deduplicated, preserving first-seen order)
         let mut bymonthday = Vec::new();
         let mut bymonthday_negative = Vec::new();
         if let Some(mdays) = &eff_bymonthday {
@@ -275,14 +310,14 @@ impl RRule {
                     return Err(RRuleError::InvalidRule(format!("invalid BYMONTHDAY value: {d}")));
                 }
                 if d < 0 {
-                    bymonthday_negative.push(d);
+                    push_unique(&mut bymonthday_negative, d);
                 } else {
-                    bymonthday.push(d as u8);
+                    push_unique(&mut bymonthday, d as u8);
                 }
             }
         }
 
-        // Validate BYYEARDAY
+        // Validate BYYEARDAY (deduplicated, preserving first-seen order)
         let mut byyearday = Vec::new();
         if let Some(ydays) = parts.by_year_day.as_ref().filter(|v| !v.is_empty()) {
             if matches!(freq, Frequency::Daily | Frequency::Weekly | Frequency::Monthly) {
@@ -295,11 +330,11 @@ impl RRule {
                 if d == 0 || !(-366..=366).contains(&d) {
                     return Err(RRuleError::InvalidRule(format!("invalid BYYEARDAY value: {d}")));
                 }
-                byyearday.push(d);
+                push_unique(&mut byyearday, d);
             }
         }
 
-        // Validate BYWEEKNO
+        // Validate BYWEEKNO (deduplicated, preserving first-seen order)
         let mut byweekno = Vec::new();
         if let Some(weeks) = parts.by_week_no.as_ref().filter(|v| !v.is_empty()) {
             if freq != Frequency::Yearly {
@@ -312,11 +347,11 @@ impl RRule {
                 if w == 0 || !(-53..=53).contains(&w) {
                     return Err(RRuleError::InvalidRule(format!("invalid BYWEEKNO value: {w}")));
                 }
-                byweekno.push(w);
+                push_unique(&mut byweekno, w);
             }
         }
 
-        // Validate BYMONTH
+        // Validate BYMONTH (deduplicated, preserving first-seen order)
         let mut bymonth = Vec::new();
         if let Some(months) = &eff_bymonth {
             check_list_len(months.len(), "BYMONTH", &limits)?;
@@ -324,11 +359,11 @@ impl RRule {
                 if !(1..=12).contains(&m) {
                     return Err(RRuleError::InvalidRule(format!("invalid BYMONTH value: {m}")));
                 }
-                bymonth.push(m);
+                push_unique(&mut bymonth, m);
             }
         }
 
-        // Validate BYSETPOS
+        // Validate BYSETPOS (deduplicated, preserving first-seen order)
         let mut bysetpos = Vec::new();
         if has_bysetpos {
             let has_other_by = !byweekno.is_empty()
@@ -352,7 +387,7 @@ impl RRule {
                     if p == 0 || !(-366..=366).contains(&p) {
                         return Err(RRuleError::InvalidRule(format!("invalid BYSETPOS value: {p}")));
                     }
-                    bysetpos.push(p);
+                    push_unique(&mut bysetpos, p);
                 }
             }
         }
@@ -615,13 +650,17 @@ impl RRule {
     /// Returns a lazy, bounded iterator over occurrences (`Result<ZonedDateTime, RRuleError>`).
     #[must_use]
     pub fn iter(&self) -> RRuleIter<'_> {
-        RRuleIter::new(self, self.limits)
+        RRuleIter::new(self, self.limits, StepBudget::new(self.limits.max_steps()))
     }
 
     /// Returns a lazy iterator enforcing an explicit [`Limits`] override.
     #[must_use]
     pub fn iter_with_limits(&self, limits: Limits) -> RRuleIter<'_> {
-        RRuleIter::new(self, limits)
+        RRuleIter::new(self, limits, StepBudget::new(limits.max_steps()))
+    }
+
+    pub(crate) fn iter_with_budget(&self, limits: Limits, budget: StepBudget) -> RRuleIter<'_> {
+        RRuleIter::new(self, limits, budget)
     }
 
     /// Returns `true` if this rule has a finite end condition (`COUNT` or `UNTIL`).
@@ -638,6 +677,9 @@ impl RRule {
 
     /// Returns occurrences up to `limit`, corresponding to PHP's `RRule::getOccurrences($limit)`.
     pub fn get_occurrences(&self, limit: Option<usize>) -> Result<Vec<ZonedDateTime>, RRuleError> {
+        if limit == Some(0) {
+            return Ok(Vec::new());
+        }
         if limit.is_none() && self.is_infinite() {
             return Err(RRuleError::InfiniteRule);
         }
@@ -671,6 +713,9 @@ impl RRule {
         end: Option<&ZonedDateTime>,
         limit: Option<usize>,
     ) -> Result<Vec<ZonedDateTime>, RRuleError> {
+        if limit == Some(0) {
+            return Ok(Vec::new());
+        }
         if end.is_none() && limit.is_none() && self.is_infinite() {
             return Err(RRuleError::InfiniteRule);
         }
@@ -718,6 +763,9 @@ impl RRule {
         inclusive: bool,
         limit: Option<usize>,
     ) -> Result<Vec<ZonedDateTime>, RRuleError> {
+        if limit == Some(0) {
+            return Ok(Vec::new());
+        }
         if limit.is_none() && self.is_infinite() {
             return Err(RRuleError::InfiniteRule);
         }
@@ -882,6 +930,16 @@ impl RRule {
     /// Returns `true` if `date` is an occurrence of this rule, corresponding to PHP's
     /// `RRule::occursAt($date)`.
     pub fn occurs_at(&self, date: &ZonedDateTime) -> Result<bool, RRuleError> {
+        let budget = StepBudget::new(self.limits.max_steps());
+        self.occurs_at_with_budget(date, &budget)
+    }
+
+    pub(crate) fn occurs_at_with_budget(
+        &self,
+        date: &ZonedDateTime,
+        budget: &StepBudget,
+    ) -> Result<bool, RRuleError> {
+        budget.charge()?;
         let normalized = normalize_zdt(date, &self.limits)?;
         let candidate = normalized.with_time_zone(self.dtstart.time_zone().clone());
         let cand_ts = candidate.timestamp();
@@ -892,6 +950,26 @@ impl RRule {
         if let Some(until) = &self.until
             && cand_ts > until.timestamp()
         {
+            return Ok(false);
+        }
+
+        let has_dst_tz = self
+            .dtstart
+            .time_zone()
+            .iana_name()
+            .is_some_and(|n| n != "UTC" && n != "GMT" && n != "Etc/UTC" && n != "Etc/GMT");
+
+        if self.freq >= Frequency::Hourly && has_dst_tz {
+            for item in self.iter_with_budget(self.limits, budget.clone()) {
+                let occ = item?;
+                let ts = occ.timestamp();
+                if ts == cand_ts {
+                    return Ok(true);
+                }
+                if ts > cand_ts {
+                    break;
+                }
+            }
             return Ok(false);
         }
 
@@ -917,7 +995,7 @@ impl RRule {
         let yearday = (candidate.day_of_year() - 1) as usize;
         let weekday = Weekday::from_jiff(candidate.weekday()).iso_number();
 
-        let masks = self.build_masks(year, month)?;
+        let masks = self.build_masks(year, month, budget)?;
         let bounds = masks.last_day_of_month();
         let month_len = bounds[usize::from(month)] - bounds[usize::from(month) - 1];
 
@@ -990,22 +1068,28 @@ impl RRule {
                 }
             }
             Frequency::Hourly => {
-                let secs = cand_ts.as_second() - self.dtstart.timestamp().as_second();
-                let hours = secs / 3600;
-                if hours % interval != 0 {
+                let days = civil_day_diff(self.dtstart.date(), candidate.date());
+                let hours = days * 24 + (i64::from(candidate.hour()) - i64::from(self.dtstart.hour()));
+                if hours < 0 || hours % interval != 0 {
                     return Ok(false);
                 }
             }
             Frequency::Minutely => {
-                let secs = cand_ts.as_second() - self.dtstart.timestamp().as_second();
-                let mins = secs / 60;
-                if mins % interval != 0 {
+                let days = civil_day_diff(self.dtstart.date(), candidate.date());
+                let mins = days * 1_440
+                    + (i64::from(candidate.hour()) - i64::from(self.dtstart.hour())) * 60
+                    + (i64::from(candidate.minute()) - i64::from(self.dtstart.minute()));
+                if mins < 0 || mins % interval != 0 {
                     return Ok(false);
                 }
             }
             Frequency::Secondly => {
-                let secs = cand_ts.as_second() - self.dtstart.timestamp().as_second();
-                if secs % interval != 0 {
+                let days = civil_day_diff(self.dtstart.date(), candidate.date());
+                let secs = days * 86_400
+                    + (i64::from(candidate.hour()) - i64::from(self.dtstart.hour())) * 3_600
+                    + (i64::from(candidate.minute()) - i64::from(self.dtstart.minute())) * 60
+                    + (i64::from(candidate.second()) - i64::from(self.dtstart.second()));
+                if secs < 0 || secs % interval != 0 {
                     return Ok(false);
                 }
             }
@@ -1016,7 +1100,7 @@ impl RRule {
         }
 
         // Fallback bounded iteration for COUNT or BYSETPOS
-        for item in self.iter() {
+        for item in self.iter_with_budget(self.limits, budget.clone()) {
             let occ = item?;
             let ts = occ.timestamp();
             if ts == cand_ts {
@@ -1110,7 +1194,7 @@ impl RRule {
         self.bysecond.as_deref().unwrap_or(&[])
     }
 
-    fn build_masks(&self, year: i16, month: u8) -> Result<YearMasks, RRuleError> {
+    fn build_masks(&self, year: i16, month: u8, budget: &StepBudget) -> Result<YearMasks, RRuleError> {
         let jan1 = Date::new(year, 1, 1).map_err(|_| RRuleError::DateOutOfRange {
             min_year: self.limits.min_year(),
             max_year: self.limits.max_year(),
@@ -1130,23 +1214,34 @@ impl RRule {
         };
 
         if !self.byweekno.is_empty() {
-            self.build_weekno_mask(year, &mut masks)?;
+            self.build_weekno_mask(year, &mut masks, budget)?;
         }
         if !self.byweekday_nth.is_empty() {
-            self.build_nth_weekday_mask(month, &mut masks);
+            self.build_nth_weekday_mask(month, &mut masks, budget)?;
         }
 
         Ok(masks)
     }
 
-    fn rebuild_nth_weekday_mask(&self, month: u8, masks: &mut YearMasks) {
+    fn rebuild_nth_weekday_mask(
+        &self,
+        month: u8,
+        masks: &mut YearMasks,
+        budget: &StepBudget,
+    ) -> Result<(), RRuleError> {
         masks.month = month;
         if !self.byweekday_nth.is_empty() {
-            self.build_nth_weekday_mask(month, masks);
+            self.build_nth_weekday_mask(month, masks, budget)?;
         }
+        Ok(())
     }
 
-    fn build_nth_weekday_mask(&self, month: u8, masks: &mut YearMasks) {
+    fn build_nth_weekday_mask(
+        &self,
+        month: u8,
+        masks: &mut YearMasks,
+        budget: &StepBudget,
+    ) -> Result<(), RRuleError> {
         let len = masks.year_len + 7;
         masks.yearday_is_nth_weekday.clear();
         masks.yearday_is_nth_weekday.resize(len, false);
@@ -1175,6 +1270,7 @@ impl RRule {
 
         for (first, last) in ranges {
             for &(weekday, nth) in &self.byweekday_nth {
+                budget.charge()?;
                 let idx_i32 = if nth < 0 {
                     let base = (last as i32) + (i32::from(nth) + 1) * 7;
                     if base < 0 {
@@ -1195,9 +1291,15 @@ impl RRule {
                 }
             }
         }
+        Ok(())
     }
 
-    fn build_weekno_mask(&self, year: i16, masks: &mut YearMasks) -> Result<(), RRuleError> {
+    fn build_weekno_mask(
+        &self,
+        year: i16,
+        masks: &mut YearMasks,
+        budget: &StepBudget,
+    ) -> Result<(), RRuleError> {
         let len = masks.year_len + 7;
         masks.yearday_is_in_weekno.clear();
         masks.yearday_is_in_weekno.resize(len, false);
@@ -1215,6 +1317,7 @@ impl RRule {
         let nb_weeks = (nb_days / 7) + ((nb_days % 7) / 4);
 
         for &raw_n in &self.byweekno {
+            budget.charge()?;
             let mut n = i32::from(raw_n);
             if n < 0 {
                 n += nb_weeks + 1;
@@ -1454,6 +1557,7 @@ impl Recurrence for RRule {
 pub struct RRuleIter<'a> {
     rule: &'a RRule,
     limits: Limits,
+    budget: StepBudget,
     done: bool,
     initialized: bool,
 
@@ -1466,17 +1570,22 @@ pub struct RRuleIter<'a> {
 
     masks: Option<YearMasks>,
     timeset: Vec<(u8, u8, u8)>,
-    pending: VecDeque<ZonedDateTime>,
+    cycle_days: Vec<usize>,
+    day_idx: usize,
+    time_idx: usize,
+    cycle_active: bool,
+    cycle_dayset_empty: bool,
+    bysetpos_pending: VecDeque<(ZonedDateTime, bool)>,
     total_yielded: usize,
     empty_cycles: usize,
-    steps: usize,
 }
 
 impl<'a> RRuleIter<'a> {
-    fn new(rule: &'a RRule, limits: Limits) -> Self {
+    fn new(rule: &'a RRule, limits: Limits, budget: StepBudget) -> Self {
         Self {
             rule,
             limits,
+            budget,
             done: false,
             initialized: false,
             year: 0,
@@ -1487,20 +1596,21 @@ impl<'a> RRuleIter<'a> {
             second: 0,
             masks: None,
             timeset: Vec::new(),
-            pending: VecDeque::new(),
+            cycle_days: Vec::new(),
+            day_idx: 0,
+            time_idx: 0,
+            cycle_active: false,
+            cycle_dayset_empty: false,
+            bysetpos_pending: VecDeque::new(),
             total_yielded: 0,
             empty_cycles: 0,
-            steps: 0,
         }
     }
 
     fn bump_steps(&mut self) -> Result<(), RRuleError> {
-        self.steps = self.steps.saturating_add(1);
-        if self.steps > self.limits.max_steps() {
+        if let Err(err) = self.budget.charge() {
             self.done = true;
-            return Err(RRuleError::StepLimitExceeded {
-                limit: self.limits.max_steps(),
-            });
+            return Err(err);
         }
         Ok(())
     }
@@ -1510,13 +1620,19 @@ impl<'a> RRuleIter<'a> {
         if self.rule.freq == Frequency::Weekly {
             let wd = i32::from(Weekday::from_jiff(ds.weekday()).iso_number());
             let back = pymod(wd - i32::from(self.rule.wkst), 7);
-            let aligned_date =
-                ds.date()
-                    .checked_sub(i64::from(back).days())
-                    .map_err(|_| RRuleError::DateOutOfRange {
-                        min_year: self.limits.min_year(),
-                        max_year: self.limits.max_year(),
-                    })?;
+            let span = Span::new()
+                .try_days(i64::from(back))
+                .map_err(|_| RRuleError::DateOutOfRange {
+                    min_year: self.limits.min_year(),
+                    max_year: self.limits.max_year(),
+                })?;
+            let aligned_date = ds
+                .date()
+                .checked_sub(span)
+                .map_err(|_| RRuleError::DateOutOfRange {
+                    min_year: self.limits.min_year(),
+                    max_year: self.limits.max_year(),
+                })?;
             self.year = aligned_date.year();
             self.month = aligned_date.month() as u8;
             self.day = aligned_date.day() as u8;
@@ -1572,182 +1688,252 @@ impl<'a> RRuleIter<'a> {
         }
     }
 
-    fn produce_cycle(&mut self) -> Result<(), RRuleError> {
+    fn prepare_cycle(&mut self) -> Result<(), RRuleError> {
         let max_empty = self.max_empty_cycles();
+        if self.empty_cycles >= max_empty {
+            self.done = true;
+            return Ok(());
+        }
+        self.empty_cycles += 1;
+        self.bump_steps()?;
+
+        // Check year bounds. If UNTIL is set and we've passed UNTIL's year, stop cleanly.
+        if let Some(until) = &self.rule.until
+            && self.year > until.year().saturating_add(1)
+        {
+            self.done = true;
+            return Ok(());
+        }
+        if self.year < self.limits.min_year() || self.year > self.limits.max_year() {
+            self.done = true;
+            return Err(RRuleError::DateOutOfRange {
+                min_year: self.limits.min_year(),
+                max_year: self.limits.max_year(),
+            });
+        }
+
+        // Ensure year/month masks are current.
+        let need_new_year = self.masks.as_ref().is_none_or(|m| m.year != self.year);
+        if need_new_year {
+            self.masks = Some(self.rule.build_masks(self.year, self.month, &self.budget)?);
+        } else if let Some(m) = self.masks.as_mut()
+            && m.month != self.month
+        {
+            self.rule.rebuild_nth_weekday_mask(self.month, m, &self.budget)?;
+        }
+
+        let Some(masks) = self.masks.as_ref() else {
+            self.done = true;
+            return Ok(());
+        };
+
+        let raw_dayset = self.rule.get_day_set(self.year, self.month, self.day, masks)?;
+
+        // Filter dayset by BYxxx criteria (bounded at <= 366 days).
+        let mut filtered_days = Vec::new();
+        for yearday in raw_dayset {
+            let (m, md, md_neg) = yearday_to_month_day(yearday, masks.leap);
+            if !self.rule.bymonth.is_empty() && !self.rule.bymonth.contains(&m) {
+                continue;
+            }
+            if !self.rule.byweekno.is_empty()
+                && !masks.yearday_is_in_weekno.get(yearday).copied().unwrap_or(false)
+            {
+                continue;
+            }
+            if !self.rule.byyearday.is_empty() {
+                let pos = (yearday + 1) as i16;
+                let neg = -((masks.year_len as i32 - yearday as i32) as i16);
+                if !self.rule.byyearday.contains(&pos) && !self.rule.byyearday.contains(&neg) {
+                    continue;
+                }
+            }
+            if (!self.rule.bymonthday.is_empty() || !self.rule.bymonthday_negative.is_empty())
+                && !self.rule.bymonthday.contains(&md)
+                && !self.rule.bymonthday_negative.contains(&md_neg)
+            {
+                continue;
+            }
+            if (!self.rule.byweekday.is_empty() || !self.rule.byweekday_nth.is_empty())
+                && !self.rule.byweekday.contains(&masks.weekday_of(yearday))
+                && !masks
+                    .yearday_is_nth_weekday
+                    .get(yearday)
+                    .copied()
+                    .unwrap_or(false)
+            {
+                continue;
+            }
+            filtered_days.push(yearday);
+        }
+
+        let dayset_was_empty = filtered_days.is_empty();
+        self.cycle_dayset_empty = dayset_was_empty;
+
+        if !self.rule.bysetpos.is_empty() && !self.timeset.is_empty() {
+            // BYSETPOS is bounded by max_list_items (<= 64) and deduplicated, so we only
+            // materialize the selected indices and sort them chronologically.
+            let tz = self.rule.dtstart.time_zone();
+            let mut selected: Vec<(ZonedDateTime, bool)> = Vec::new();
+            let mut seen_keys: BTreeSet<(usize, u8, u8, u8)> = BTreeSet::new();
+            let n = self.timeset.len() as isize;
+            let total_len = n.saturating_mul(filtered_days.len() as isize);
+
+            for &raw_pos in &self.rule.bysetpos {
+                let pos = if raw_pos < 0 {
+                    total_len + isize::from(raw_pos)
+                } else {
+                    isize::from(raw_pos) - 1
+                };
+                if pos < 0 || pos >= total_len {
+                    continue;
+                }
+                let div = (pos / n) as usize;
+                let rem = (pos % n) as usize;
+                if let (Some(&yearday), Some(&(h, min, s))) = (filtered_days.get(div), self.timeset.get(rem))
+                    && seen_keys.insert((yearday, h, min, s))
+                {
+                    self.bump_steps()?;
+                    let dt = make_occurrence(self.year, yearday, h, min, s, tz, self.limits)?;
+                    selected.push(dt);
+                }
+            }
+            selected.sort_by_key(|(dt, _)| dt.timestamp());
+            self.bysetpos_pending.extend(selected);
+            self.cycle_days.clear();
+            self.day_idx = 0;
+            self.time_idx = 0;
+            self.cycle_active = true;
+        } else {
+            // Stream day/time pairs lazily without buffering the cross-product.
+            self.cycle_days = filtered_days;
+            self.day_idx = 0;
+            self.time_idx = 0;
+            self.cycle_active = true;
+        }
+
+        Ok(())
+    }
+
+    pub(crate) fn next_with_shift_flag(&mut self) -> Option<Result<(ZonedDateTime, bool), RRuleError>> {
+        if self.done {
+            return None;
+        }
+        if !self.initialized
+            && let Err(e) = self.init()
+        {
+            self.done = true;
+            return Some(Err(e));
+        }
+
         let dtstart_ts = self.rule.dtstart.timestamp();
         let until_ts = self.rule.until.as_ref().map(ZonedDateTime::timestamp);
+        let tz = self.rule.dtstart.time_zone();
 
-        while self.pending.is_empty() && !self.done {
-            if self.empty_cycles >= max_empty {
-                self.done = true;
-                return Ok(());
-            }
-            self.empty_cycles += 1;
-            self.bump_steps()?;
-
-            // Check year bounds. If UNTIL is set and we've passed UNTIL's year, stop cleanly.
-            if let Some(until) = &self.rule.until
-                && self.year > until.year().saturating_add(1)
-            {
-                self.done = true;
-                return Ok(());
-            }
-            if self.year < self.limits.min_year() || self.year > self.limits.max_year() {
-                self.done = true;
-                return Err(RRuleError::DateOutOfRange {
-                    min_year: self.limits.min_year(),
-                    max_year: self.limits.max_year(),
-                });
-            }
-
-            // Ensure year/month masks are current.
-            let need_new_year = self.masks.as_ref().is_none_or(|m| m.year != self.year);
-            if need_new_year {
-                self.masks = Some(self.rule.build_masks(self.year, self.month)?);
-            } else if let Some(m) = self.masks.as_mut()
-                && m.month != self.month
-            {
-                self.rule.rebuild_nth_weekday_mask(self.month, m);
-            }
-
-            let Some(masks) = self.masks.as_ref() else {
-                self.done = true;
-                return Ok(());
-            };
-
-            let raw_dayset = self.rule.get_day_set(self.year, self.month, self.day, masks)?;
-
-            // Filter dayset by BYxxx criteria.
-            let mut filtered_days = Vec::new();
-            for yearday in raw_dayset {
-                let (m, md, md_neg) = yearday_to_month_day(yearday, masks.leap);
-                if !self.rule.bymonth.is_empty() && !self.rule.bymonth.contains(&m) {
-                    continue;
-                }
-                if !self.rule.byweekno.is_empty()
-                    && !masks.yearday_is_in_weekno.get(yearday).copied().unwrap_or(false)
+        loop {
+            if let Some((occ, shifted)) = self.bysetpos_pending.pop_front() {
+                let occ_ts = occ.timestamp();
+                if let Some(u) = until_ts
+                    && occ_ts > u
                 {
+                    self.done = true;
+                    self.bysetpos_pending.clear();
+                    return None;
+                }
+                if occ_ts < dtstart_ts {
                     continue;
                 }
-                if !self.rule.byyearday.is_empty() {
-                    let pos = (yearday + 1) as i16;
-                    let neg = -((masks.year_len as i32 - yearday as i32) as i16);
-                    if !self.rule.byyearday.contains(&pos) && !self.rule.byyearday.contains(&neg) {
-                        continue;
+                if let Some(c) = self.rule.count
+                    && self.total_yielded >= c
+                {
+                    self.done = true;
+                    self.bysetpos_pending.clear();
+                    return None;
+                }
+                self.total_yielded += 1;
+                self.empty_cycles = 0;
+                if let Some(c) = self.rule.count
+                    && self.total_yielded >= c
+                {
+                    self.done = true;
+                    self.bysetpos_pending.clear();
+                }
+                return Some(Ok((occ, shifted)));
+            }
+
+            if self.cycle_active {
+                if self.day_idx < self.cycle_days.len() && !self.timeset.is_empty() {
+                    let yearday = self.cycle_days[self.day_idx];
+                    let (h, min, s) = self.timeset[self.time_idx];
+                    self.time_idx += 1;
+                    if self.time_idx >= self.timeset.len() {
+                        self.time_idx = 0;
+                        self.day_idx += 1;
                     }
-                }
-                if (!self.rule.bymonthday.is_empty() || !self.rule.bymonthday_negative.is_empty())
-                    && !self.rule.bymonthday.contains(&md)
-                    && !self.rule.bymonthday_negative.contains(&md_neg)
-                {
-                    continue;
-                }
-                if (!self.rule.byweekday.is_empty() || !self.rule.byweekday_nth.is_empty())
-                    && !self.rule.byweekday.contains(&masks.weekday_of(yearday))
-                    && !masks
-                        .yearday_is_nth_weekday
-                        .get(yearday)
-                        .copied()
-                        .unwrap_or(false)
-                {
-                    continue;
-                }
-                filtered_days.push(yearday);
-            }
 
-            let tz = self.rule.dtstart.time_zone();
-            let dayset_was_empty = filtered_days.is_empty();
-
-            if !self.rule.bysetpos.is_empty() && !self.timeset.is_empty() {
-                let mut selected: Vec<ZonedDateTime> = Vec::new();
-                let mut seen_keys: BTreeSet<(usize, u8, u8, u8)> = BTreeSet::new();
-                let n = self.timeset.len() as isize;
-                let total_len = n.saturating_mul(filtered_days.len() as isize);
-
-                for &raw_pos in &self.rule.bysetpos {
-                    let pos = if raw_pos < 0 {
-                        total_len + isize::from(raw_pos)
-                    } else {
-                        isize::from(raw_pos) - 1
-                    };
-                    if pos < 0 || pos >= total_len {
-                        continue;
+                    if let Err(e) = self.bump_steps() {
+                        return Some(Err(e));
                     }
-                    let div = (pos / n) as usize;
-                    let rem = (pos % n) as usize;
-                    if let (Some(&yearday), Some(&(h, min, s))) =
-                        (filtered_days.get(div), self.timeset.get(rem))
-                        && seen_keys.insert((yearday, h, min, s))
+                    let (occ, shifted) = match make_occurrence(self.year, yearday, h, min, s, tz, self.limits)
                     {
-                        let dt = make_occurrence(self.year, yearday, h, min, s, tz, self.limits)?;
-                        selected.push(dt);
-                    }
-                }
-                selected.sort_by_key(ZonedDateTime::timestamp);
-
-                for occ in selected {
+                        Ok(pair) => pair,
+                        Err(e) => {
+                            self.done = true;
+                            return Some(Err(e));
+                        }
+                    };
                     let occ_ts = occ.timestamp();
                     if let Some(u) = until_ts
                         && occ_ts > u
                     {
                         self.done = true;
-                        return Ok(());
+                        return None;
                     }
-                    if occ_ts >= dtstart_ts {
-                        if let Some(c) = self.rule.count
-                            && self.total_yielded >= c
-                        {
-                            self.done = true;
-                            return Ok(());
-                        }
-                        self.total_yielded += 1;
-                        self.empty_cycles = 0;
-                        self.pending.push_back(occ);
-                        if let Some(c) = self.rule.count
-                            && self.total_yielded >= c
-                        {
-                            self.done = true;
-                            return Ok(());
-                        }
+                    if occ_ts < dtstart_ts {
+                        continue;
                     }
+                    if let Some(c) = self.rule.count
+                        && self.total_yielded >= c
+                    {
+                        self.done = true;
+                        return None;
+                    }
+                    self.total_yielded += 1;
+                    self.empty_cycles = 0;
+                    if let Some(c) = self.rule.count
+                        && self.total_yielded >= c
+                    {
+                        self.done = true;
+                    }
+                    return Some(Ok((occ, shifted)));
                 }
-            } else {
-                for yearday in &filtered_days {
-                    for &(h, min, s) in &self.timeset {
-                        let occ = make_occurrence(self.year, *yearday, h, min, s, tz, self.limits)?;
-                        let occ_ts = occ.timestamp();
-                        if let Some(u) = until_ts
-                            && occ_ts > u
-                        {
-                            self.done = true;
-                            return Ok(());
-                        }
-                        if occ_ts >= dtstart_ts {
-                            if let Some(c) = self.rule.count
-                                && self.total_yielded >= c
-                            {
-                                self.done = true;
-                                return Ok(());
-                            }
-                            self.total_yielded += 1;
-                            self.empty_cycles = 0;
-                            self.pending.push_back(occ);
-                            if let Some(c) = self.rule.count
-                                && self.total_yielded >= c
-                            {
-                                self.done = true;
-                                return Ok(());
-                            }
-                        }
-                    }
+
+                // Current cycle finished: advance to next period.
+                self.cycle_active = false;
+                if self.done {
+                    return None;
                 }
+                if let Err(e) = self.advance_period(self.cycle_dayset_empty) {
+                    self.done = true;
+                    return Some(Err(e));
+                }
+                if self.done {
+                    return None;
+                }
+                continue;
             }
 
-            if !self.done {
-                self.advance_period(dayset_was_empty)?;
+            if self.done {
+                return None;
+            }
+            if let Err(e) = self.prepare_cycle() {
+                self.done = true;
+                return Some(Err(e));
+            }
+            if self.done && self.bysetpos_pending.is_empty() && !self.cycle_active {
+                return None;
             }
         }
-        Ok(())
     }
 
     fn advance_period(&mut self, dayset_was_empty: bool) -> Result<(), RRuleError> {
@@ -1757,11 +1943,16 @@ impl<'a> RRuleIter<'a> {
         match self.rule.freq {
             Frequency::Yearly => {
                 let next_year = i64::from(self.year).saturating_add(interval);
-                if let Some(until) = &self.rule.until
-                    && next_year > i64::from(until.year()).saturating_add(1)
-                {
-                    self.done = true;
-                    return Ok(());
+                if let Some(until) = &self.rule.until {
+                    let bound = if self.rule.byweekno.is_empty() {
+                        i64::from(until.year())
+                    } else {
+                        i64::from(until.year()).saturating_add(1)
+                    };
+                    if next_year > bound {
+                        self.done = true;
+                        return Ok(());
+                    }
                 }
                 if next_year > i64::from(self.limits.max_year())
                     || next_year < i64::from(self.limits.min_year())
@@ -1788,11 +1979,16 @@ impl<'a> RRuleIter<'a> {
                         next_year = next_year.saturating_add(div);
                     }
                 }
-                if let Some(until) = &self.rule.until
-                    && next_year > i64::from(until.year()).saturating_add(1)
-                {
-                    self.done = true;
-                    return Ok(());
+                if let Some(until) = &self.rule.until {
+                    let bound = if self.rule.byweekno.is_empty() {
+                        i64::from(until.year())
+                    } else {
+                        i64::from(until.year()).saturating_add(1)
+                    };
+                    if next_year > bound {
+                        self.done = true;
+                        return Ok(());
+                    }
                 }
                 if next_year > i64::from(self.limits.max_year())
                     || next_year < i64::from(self.limits.min_year())
@@ -1970,19 +2166,19 @@ impl<'a> RRuleIter<'a> {
                     max_year: self.limits.max_year(),
                 }
             })?;
-            let next_date = match cur.checked_add(days_increment.days()) {
-                Ok(d) => d,
-                Err(_) => {
-                    if self.rule.until.is_some() {
-                        self.done = true;
-                        return Ok(());
-                    }
-                    self.done = true;
-                    return Err(RRuleError::DateOutOfRange {
-                        min_year: self.limits.min_year(),
-                        max_year: self.limits.max_year(),
-                    });
+            let next_date = Span::new()
+                .try_days(days_increment)
+                .ok()
+                .and_then(|span| cur.checked_add(span).ok());
+            let Some(next_date) = next_date else {
+                self.done = true;
+                if self.rule.until.is_some() {
+                    return Ok(());
                 }
+                return Err(RRuleError::DateOutOfRange {
+                    min_year: self.limits.min_year(),
+                    max_year: self.limits.max_year(),
+                });
             };
             if let Some(until) = &self.rule.until
                 && next_date.year() > until.year().saturating_add(1)
@@ -2010,23 +2206,7 @@ impl Iterator for RRuleIter<'_> {
     type Item = Result<ZonedDateTime, RRuleError>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if let Some(dt) = self.pending.pop_front() {
-            return Some(Ok(dt));
-        }
-        if self.done {
-            return None;
-        }
-        if !self.initialized
-            && let Err(e) = self.init()
-        {
-            self.done = true;
-            return Some(Err(e));
-        }
-        if let Err(e) = self.produce_cycle() {
-            self.done = true;
-            return Some(Err(e));
-        }
-        self.pending.pop_front().map(Ok)
+        self.next_with_shift_flag().map(|res| res.map(|(dt, _)| dt))
     }
 }
 
@@ -2076,13 +2256,19 @@ fn make_occurrence(
     second: u8,
     tz: &TimeZone,
     limits: Limits,
-) -> Result<ZonedDateTime, RRuleError> {
+) -> Result<(ZonedDateTime, bool), RRuleError> {
     let jan1 = Date::new(year, 1, 1).map_err(|_| RRuleError::DateOutOfRange {
         min_year: limits.min_year(),
         max_year: limits.max_year(),
     })?;
+    let day_span = Span::new()
+        .try_days(yearday as i64)
+        .map_err(|_| RRuleError::DateOutOfRange {
+            min_year: limits.min_year(),
+            max_year: limits.max_year(),
+        })?;
     let date = jan1
-        .checked_add((yearday as i64).days())
+        .checked_add(day_span)
         .map_err(|_| RRuleError::DateOutOfRange {
             min_year: limits.min_year(),
             max_year: limits.max_year(),
@@ -2097,16 +2283,24 @@ fn make_occurrence(
         let base_time =
             Time::new(hour as i8, minute as i8, 59, 0).map_err(|e| RRuleError::InvalidDate(e.to_string()))?;
         let base_dt = DateTime::from_parts(date, base_time);
-        let rolled = base_dt
-            .checked_add(1.second())
+        let one_sec = Span::new()
+            .try_seconds(1)
             .map_err(|e| RRuleError::InvalidDate(e.to_string()))?;
-        return rolled
+        let rolled = base_dt
+            .checked_add(one_sec)
+            .map_err(|e| RRuleError::InvalidDate(e.to_string()))?;
+        let zdt = rolled
             .to_zoned_datetime(tz.clone())
-            .map_err(|e| RRuleError::InvalidDate(e.to_string()));
+            .map_err(|e| RRuleError::InvalidDate(e.to_string()))?;
+        let shifted = zdt.datetime() != rolled;
+        return Ok((zdt, shifted));
     }
     let time = Time::new(hour as i8, minute as i8, second as i8, 0)
         .map_err(|e| RRuleError::InvalidDate(e.to_string()))?;
-    DateTime::from_parts(date, time)
+    let civil = DateTime::from_parts(date, time);
+    let zdt = civil
         .to_zoned_datetime(tz.clone())
-        .map_err(|e| RRuleError::InvalidDate(e.to_string()))
+        .map_err(|e| RRuleError::InvalidDate(e.to_string()))?;
+    let shifted = zdt.datetime() != civil;
+    Ok((zdt, shifted))
 }

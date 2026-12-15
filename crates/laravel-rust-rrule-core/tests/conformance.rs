@@ -489,7 +489,7 @@ fn assert_query_matches<T: laravel_rust_rrule_core::Recurrence>(
         "get_nth_occurrence_after" => {
             let dt = parse_case_datetime(&query["date"]).expect("date");
             let idx = query["index"].as_i64().expect("index");
-            let res = if idx <= 0 {
+            let res = if idx < 0 {
                 Err(RRuleError::InvalidArgument("index must be > 0".to_owned()))
             } else {
                 target.get_nth_occurrence_after(&dt, idx as usize)
@@ -600,6 +600,76 @@ fn rrule_parse_matches_php() {
                     exp["is_infinite"].as_bool().unwrap(),
                     "{id} is_infinite"
                 );
+                if let Some(exp_rule) = exp.get("rule").and_then(Value::as_object) {
+                    let parts = rule.get_rule();
+                    if let Some(freq_val) = exp_rule.get("FREQ") {
+                        let exp_freq = match freq_val {
+                            Value::String(s) => s.to_ascii_uppercase(),
+                            Value::Number(n) => match n.as_u64() {
+                                Some(1) => "YEARLY".to_owned(),
+                                Some(2) => "MONTHLY".to_owned(),
+                                Some(3) => "WEEKLY".to_owned(),
+                                Some(4) => "DAILY".to_owned(),
+                                Some(5) => "HOURLY".to_owned(),
+                                Some(6) => "MINUTELY".to_owned(),
+                                Some(7) => "SECONDLY".to_owned(),
+                                _ => panic!("{id}: unknown numeric FREQ {n}"),
+                            },
+                            _ => panic!("{id}: unexpected FREQ {freq_val}"),
+                        };
+                        assert_eq!(parts.freq.as_rfc_str(), exp_freq, "{id} get_rule().freq");
+                    }
+                    if let Some(interval_val) = exp_rule.get("INTERVAL") {
+                        let exp_interval = match interval_val {
+                            Value::Number(n) => n.as_u64().unwrap() as u32,
+                            Value::String(s) => s.parse::<u32>().unwrap(),
+                            _ => 1,
+                        };
+                        assert_eq!(parts.interval, exp_interval, "{id} get_rule().interval");
+                    }
+                    if let Some(count_val) = exp_rule.get("COUNT") {
+                        let exp_count = match count_val {
+                            Value::Null => None,
+                            Value::Number(n) => Some(n.as_u64().unwrap() as usize),
+                            Value::String(s) => Some(s.parse::<usize>().unwrap()),
+                            _ => panic!("{id}: unexpected COUNT {count_val}"),
+                        };
+                        assert_eq!(parts.count, exp_count, "{id} get_rule().count");
+                    }
+                    if let Some(wkst_val) = exp_rule.get("WKST").and_then(Value::as_str) {
+                        assert_eq!(
+                            parts.wkst.as_rfc_str(),
+                            wkst_val.to_ascii_uppercase(),
+                            "{id} get_rule().wkst"
+                        );
+                    }
+                    if let Some(dt_val) = exp_rule.get("DTSTART") {
+                        match dt_val {
+                            Value::Null => assert!(parts.dtstart.is_none(), "{id} dtstart none"),
+                            Value::String(s) => {
+                                let got_dt = parts.dtstart.as_ref().expect("dtstart present");
+                                let want_dt = parse_date(s).expect("parse expected dtstart");
+                                assert_eq!(
+                                    got_dt.timestamp(),
+                                    want_dt.timestamp(),
+                                    "{id} get_rule().dtstart"
+                                );
+                            }
+                            _ => {}
+                        }
+                    }
+                    if let Some(until_val) = exp_rule.get("UNTIL") {
+                        match until_val {
+                            Value::Null => assert!(parts.until.is_none(), "{id} until none"),
+                            Value::String(s) => {
+                                let got_u = parts.until.as_ref().expect("until present");
+                                let want_u = parse_date(s).expect("parse expected until");
+                                assert_eq!(got_u.timestamp(), want_u.timestamp(), "{id} get_rule().until");
+                            }
+                            _ => {}
+                        }
+                    }
+                }
                 if let Some(exp_occs) = exp.get("occurrences") {
                     let lim = parse_limit(case.get("limit")).unwrap();
                     let got = format_dt_list(&rule.get_occurrences(lim).expect(id));
@@ -664,7 +734,10 @@ fn rrule_expand_matches_php() {
 #[test]
 fn rfc5545_examples_match_php() {
     let (cases, expected_map) = load_group("rfc5545");
-    assert!(cases.len() >= 40, "expected full RFC 5545 §3.8.5.3 suite");
+    assert!(
+        cases.len() >= 40,
+        "expected adapted RFC 5545 §3.8.5.3 recurrence rule suite"
+    );
     for case in cases {
         let id = case["id"].as_str().expect("id");
         let exp = &expected_map[id];

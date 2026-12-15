@@ -115,7 +115,7 @@ tests = [
 
 [[ability]]
 id = "rrule.parse_date"
-upstream = "RRule::parseDate (ISO strings, RFC strings, Unix timestamps, sub-second truncation)"
+upstream = "RRule::parseDate (explicit ISO 8601, RFC 5545, Unix timestamps, sub-second truncation; no relative date strings or process-default timezone)"
 status = "covered"
 core = true
 tests = [
@@ -187,7 +187,7 @@ tests = [
 
 [[ability]]
 id = "rrule.rfc5545_examples"
-upstream = "RFC 5545 §3.8.5.3 recurrence rule examples"
+upstream = "RFC 5545 §3.8.5.3 recurrence rule examples (adapted for standalone RRule; EXDATE/RSet covered in rset.json)"
 status = "covered"
 core = true
 tests = [
@@ -213,7 +213,7 @@ tests = [
 
 [[ability]]
 id = "rrule.get_occurrences"
-upstream = "RRule::getOccurrences($limit = null)"
+upstream = "RRule::getOccurrences($limit = null) (Rust: None = unbounded, Some(0) = empty)"
 status = "covered"
 core = true
 tests = [
@@ -224,7 +224,7 @@ tests = [
 
 [[ability]]
 id = "rrule.get_occurrences_between"
-upstream = "RRule::getOccurrencesBetween($begin, $end, $limit = null)"
+upstream = "RRule::getOccurrencesBetween($begin, $end, $limit = null) (Rust: None = unbounded, Some(0) = empty)"
 status = "covered"
 core = true
 tests = [
@@ -235,7 +235,7 @@ tests = [
 
 [[ability]]
 id = "rrule.get_occurrences_after"
-upstream = "RRule::getOccurrencesAfter / getNthOccurrenceAfter"
+upstream = "RRule::getOccurrencesAfter / getNthOccurrenceAfter (Rust: None = unbounded, Some(0) = empty)"
 status = "covered"
 core = true
 tests = [
@@ -246,7 +246,7 @@ tests = [
 
 [[ability]]
 id = "rrule.get_occurrences_before"
-upstream = "RRule::getOccurrencesBefore / getNthOccurrenceBefore"
+upstream = "RRule::getOccurrencesBefore / getNthOccurrenceBefore (Rust: None = unbounded, Some(0) = empty)"
 status = "covered"
 core = true
 tests = [
@@ -374,10 +374,10 @@ tests = [
 
 [[ability]]
 id = "rrule.human_readable_use_intl"
-upstream = "RRule::humanReadable use_intl / IntlDateFormatter date formatting"
+upstream = "RRule::humanReadable use_intl, date_format / time_format Intl options, and system/Intl locale autodetection"
 status = "diverged"
 core = false
-reason = "The core crate stays free of C ICU bindings; by default dates format as ISO YYYY-MM-DD HH:MM:SS (matching PHP's use_intl = false), and callers pass date_formatter for localized date formatting."
+reason = "The core crate stays free of C ICU bindings and process-global locale autodetection; by default dates format as ISO YYYY-MM-DD HH:MM:SS (matching PHP's use_intl = false) with default locale 'en', and callers pass explicit locale tags and date_formatter callbacks for localized formatting."
 tests = [
     "crates/laravel-rust-rrule-core/tests/conformance.rs::human_readable_all_18_locales_match_php",
     "conformance/cases/human_readable.json#hr-en-custom-date-formatter",

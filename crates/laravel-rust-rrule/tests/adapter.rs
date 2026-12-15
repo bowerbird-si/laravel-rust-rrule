@@ -192,4 +192,47 @@ async fn service_provider_rejects_invalid_locale_at_boot() {
         .await
         .unwrap_err();
     assert_eq!(err.status().as_u16(), 500);
+
+    // Invalid fallback locale must also fail boot even when default_locale ("en") resolves.
+    let bad_fallback = RRuleConfig::new()
+        .with_default_locale("en")
+        .with_fallback_locale(Some("xx"));
+    let err = app_with(Some(RRuleServiceProvider::with_config(bad_fallback)))
+        .boot()
+        .await
+        .unwrap_err();
+    assert_eq!(err.status().as_u16(), 500);
+}
+
+#[tokio::test]
+async fn validators_reject_malformed_utf8_and_deferred_dtstart_cleanly() {
+    let rrule_rules = Rules::new().field("recurrence", [Rule::required(), ValidRRule::new().into()]);
+    for bad in [
+        "DTSTART;TZID=+€00:20260101T090000\nRRULE:FREQ=DAILY;COUNT=1",
+        "DTSTART:2026-01-é\nRRULE:FREQ=DAILY;COUNT=1",
+        "FREQ=DAILY;COUNT=2;COUNT=3",
+    ] {
+        assert!(
+            rrule_rules
+                .validate(&input_map("recurrence", json!(bad)))
+                .await
+                .is_err(),
+            "expected ValidRRule rejection for {bad:?}"
+        );
+    }
+
+    let rset_rules = Rules::new().field("schedule", [Rule::required(), ValidRSet::new().into()]);
+    for bad in [
+        "DTSTART:not-a-date",
+        "RDATE:2026-01-é",
+        "EXDATE:2026-01-01T12:00:é",
+    ] {
+        assert!(
+            rset_rules
+                .validate(&input_map("schedule", json!(bad)))
+                .await
+                .is_err(),
+            "expected ValidRSet rejection for {bad:?}"
+        );
+    }
 }

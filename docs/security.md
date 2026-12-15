@@ -28,10 +28,10 @@ Every parser and iterator enforces a `Limits` struct without panics, `unsafe` co
 
 Additional safeguards:
 
-- `RRule` and `RSet` stream lazily (`O(1)` memory for `RRule`, `O(k)` for `RSet`) with no internal occurrence cache.
+- `RRule` and `RSet` stream lazily (`O(1)` candidate cursor for `RRule` without full-period buffering, `O(k)` merge heap for `RSet`) with no internal occurrence cache, and enforce a single query-wide `max_steps` budget across nested sets and membership fallbacks.
 - Collections never pre-allocate capacity from untrusted `COUNT` or `limit` values.
-- `BYHOUR`, `BYMINUTE`, and `BYSECOND` are deduplicated before building the daily timeset.
-- `human_readable` validates locale strings strictly (ASCII letters, digits, `_`, `-`, `.`, max 64 bytes, no `..`) and never constructs filesystem paths from locale input.
+- `BYxxx` lists are deduplicated, duplicate `RRULE` parts are rejected, and all `RSet` properties (including standalone `DTSTART`) are validated eagerly.
+- `human_readable` validates raw locale strings strictly (ASCII letters, digits, `_`, `-`, `.`, max 64 bytes, no `..`) before alias resolution, truncates invalid tags in error messages, and never constructs filesystem paths from locale input.
 - Three `cargo-fuzz` targets (`parse_rrule`, `parse_rset`, `human_readable`) with committed corpora guard against parser and formatter panics.
 
 ## What your application must still do

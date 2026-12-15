@@ -3,7 +3,7 @@
 
 use laravel_rust_rrule_core::{
     Frequency, HumanReadableOptions, Limits, LocaleCatalog, LocaleOverride, RRule, RRuleError, RRuleParts,
-    RSet, TemplateValue, builtin_locales, parse_date,
+    RSet, TemplateValue, builtin_locales, create_from_rfc_string_with_limits, parse_date, parse_timezone,
 };
 
 #[test]
@@ -205,17 +205,34 @@ fn fuzz_seed_corpora_never_panic() {
 
     for entry in std::fs::read_dir(fuzz_root.join("parse_rrule")).expect("parse_rrule corpus") {
         let content = std::fs::read_to_string(entry.expect("entry").path()).expect("read seed");
+        let _ = parse_date(&content);
+        let _ = parse_timezone(&content);
         if let Ok(rule) = RRule::parse_with_limits(&content, None, limits) {
             let _ = rule.rfc_string(true);
-            let _ = rule.get_occurrences(Some(8));
+            let _ = rule.rfc_string(false);
+            let occs = rule.get_occurrences(Some(8)).unwrap_or_default();
+            let _ = rule.occurs_at(rule.dtstart());
+            let _ = rule.get(3);
+            let _ = rule.count();
+            if let (Some(first), Some(last)) = (occs.first(), occs.last()) {
+                let _ = rule.get_occurrences_between(Some(first), Some(last), Some(8));
+                let _ = rule.occurs_at(last);
+            }
         }
     }
 
     for entry in std::fs::read_dir(fuzz_root.join("parse_rset")).expect("parse_rset corpus") {
         let content = std::fs::read_to_string(entry.expect("entry").path()).expect("read seed");
         if let Ok(rset) = RSet::parse_with_limits(&content, None, limits) {
-            let _ = rset.get_occurrences(Some(8));
+            let occs = rset.get_occurrences(Some(8)).unwrap_or_default();
+            let _ = rset.get(3);
+            let _ = rset.count();
+            if let (Some(first), Some(last)) = (occs.first(), occs.last()) {
+                let _ = rset.get_occurrences_between(Some(first), Some(last), Some(8));
+                let _ = rset.occurs_at(last);
+            }
         }
+        let _ = create_from_rfc_string_with_limits(&content, false, limits);
     }
 
     for entry in std::fs::read_dir(fuzz_root.join("human_readable")).expect("human_readable corpus") {
@@ -226,4 +243,239 @@ fn fuzz_seed_corpora_never_panic() {
             let _ = rule.human_readable(&opts);
         }
     }
+}
+
+#[test]
+fn edge_cases_limit_zero_until_9998_and_dst_hourly_occurs_at() {
+    // limit = Some(0) returns empty immediately even on a spin-prone RSet.
+    let spin_rset = RSet::parse_with_limits(
+        "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY\nEXRULE:FREQ=DAILY",
+        None,
+        Limits::default().with_max_steps(10),
+    )
+    .unwrap();
+    assert!(spin_rset.get_occurrences(Some(0)).unwrap().is_empty());
+
+    // UNTIL at max_year (9998) finishes cleanly without DateOutOfRange.
+    let end_9998 =
+        RRule::parse("DTSTART:99980101T090000Z\nRRULE:FREQ=YEARLY;UNTIL=99981231T235959Z").unwrap();
+    assert_eq!(end_9998.get_occurrences(None).unwrap().len(), 1);
+
+    // Hourly occurs_at matches wall-clock expansion across DST spring-forward (both RRule and RSet).
+    let hourly =
+        RRule::parse("DTSTART;TZID=America/New_York:20260307T090000\nRRULE:FREQ=HOURLY;INTERVAL=2").unwrap();
+    let occs = hourly.get_occurrences(Some(14)).unwrap();
+    let march8_0900 = laravel_rust_rrule_core::parse_date_with_timezone(
+        "2026-03-08 09:00:00",
+        Some(&parse_timezone("America/New_York").unwrap()),
+    )
+    .unwrap();
+    assert!(occs.iter().any(|dt| dt.timestamp() == march8_0900.timestamp()));
+    assert!(hourly.occurs_at(&march8_0900).unwrap());
+
+    let rset_hourly =
+        RSet::parse("DTSTART;TZID=America/New_York:20260307T090000\nRRULE:FREQ=HOURLY;INTERVAL=2").unwrap();
+    assert!(rset_hourly.occurs_at(&march8_0900).unwrap());
+
+    let rset_excluded = RSet::parse(
+        "DTSTART;TZID=America/New_York:20260307T090000\n\
+         RRULE:FREQ=HOURLY;INTERVAL=2\n\
+         EXRULE:FREQ=HOURLY;INTERVAL=2",
+    )
+    .unwrap();
+    assert!(!rset_excluded.occurs_at(&march8_0900).unwrap());
+}
+
+#[test]
+fn rejects_multibyte_utf8_in_dates_times_and_offsets_without_panic() {
+    assert!(parse_timezone("+€00").is_err());
+    assert!(parse_timezone("-é0:00").is_err());
+    assert!(parse_date("2026-01-é").is_err());
+    assert!(parse_date("2026-01-01T12:00:é").is_err());
+    assert!(parse_date("2026-01-01 12:00:€").is_err());
+    assert!(RRule::parse("DTSTART;TZID=+€00:20260101T090000\nRRULE:FREQ=DAILY;COUNT=1").is_err());
+    assert!(RSet::parse("RDATE:2026-01-é").is_err());
+    assert!(RSet::parse("EXDATE:2026-01-01T12:00:é").is_err());
+}
+
+#[test]
+fn handles_u32_max_interval_across_all_frequencies_without_panic() {
+    for freq in ["DAILY", "WEEKLY", "HOURLY", "MINUTELY", "MONTHLY", "YEARLY"] {
+        let rule = RRule::parse(&format!(
+            "DTSTART:20260101T090000Z\nRRULE:FREQ={freq};INTERVAL=4000000000;COUNT=5"
+        ))
+        .unwrap();
+        let err = rule.get_occurrences(None).unwrap_err();
+        assert!(
+            matches!(err, RRuleError::DateOutOfRange { .. }),
+            "expected DateOutOfRange for {freq}, got {err:?}"
+        );
+
+        let rule_until = RRule::parse(&format!(
+            "DTSTART:20260101T090000Z\nRRULE:FREQ={freq};INTERVAL=4000000000;UNTIL=20300101T090000Z"
+        ))
+        .unwrap();
+        assert_eq!(rule_until.get_occurrences(None).unwrap().len(), 1);
+    }
+
+    // 4e9 seconds is ~126.8 years: COUNT=5 fits in 1..=9998, COUNT=100 crosses max_year cleanly.
+    let sec_small =
+        RRule::parse("DTSTART:20260101T090000Z\nRRULE:FREQ=SECONDLY;INTERVAL=4000000000;COUNT=5").unwrap();
+    assert_eq!(sec_small.get_occurrences(None).unwrap().len(), 5);
+    let sec_far =
+        RRule::parse("DTSTART:20260101T090000Z\nRRULE:FREQ=SECONDLY;INTERVAL=4000000000;COUNT=100").unwrap();
+    assert!(matches!(
+        sec_far.get_occurrences(None),
+        Err(RRuleError::DateOutOfRange { .. })
+    ));
+}
+
+#[test]
+fn streams_candidates_lazily_without_buffering_full_year_and_charges_discards() {
+    let hours: Vec<u8> = (0..24).collect();
+    let mins: Vec<u8> = (0..60).collect();
+
+    // 1,440 times/day * 365 days = 525,600 candidates in one YEARLY period, yet asking for 1
+    // occurrence under a 20-step budget succeeds immediately because candidates stream lazily.
+    let tight = Limits::strict().with_max_steps(20);
+    let parts = RRuleParts::new(Frequency::Yearly)
+        .dtstart(parse_date("2026-01-01 00:00:00Z").unwrap())
+        .by_month(1..=12)
+        .by_month_day(1..=31)
+        .by_hour(hours.clone())
+        .by_minute(mins.clone());
+    let rule = RRule::from_parts_with_limits(parts, tight).unwrap();
+    let first = rule.get_occurrences(Some(1)).unwrap();
+    assert_eq!(first.len(), 1);
+
+    // When DTSTART is late in the year, discarded < DTSTART candidates still charge the step budget
+    // so a single-result query cannot perform 525k uncharged candidate constructions.
+    let late_limits = Limits::strict().with_max_steps(2_000);
+    let late_parts = RRuleParts::new(Frequency::Yearly)
+        .dtstart(parse_date("2026-12-31 23:59:00Z").unwrap())
+        .by_month(1..=12)
+        .by_month_day(1..=31)
+        .by_hour(hours)
+        .by_minute(mins);
+    let late_rule = RRule::from_parts_with_limits(late_parts, late_limits).unwrap();
+    let err = late_rule.get_occurrences(Some(1)).unwrap_err();
+    assert!(matches!(err, RRuleError::StepLimitExceeded { limit: 2_000 }));
+}
+
+#[test]
+fn shares_step_budget_across_rset_children_and_occurs_at() {
+    // 10 child rules each performing ~50 steps before reaching target: combined > 200 must abort.
+    let limits = Limits::strict().with_max_steps(200);
+    let mut rset = RSet::with_limits(limits);
+    for day_offset in 1..=10 {
+        rset.add_rrule_str(&format!(
+            "DTSTART:202601{day_offset:02}T090000Z\nRRULE:FREQ=DAILY;COUNT=200"
+        ))
+        .unwrap();
+    }
+    let probe = parse_date("2026-06-01 09:00:00Z").unwrap();
+    let err = rset.occurs_at(&probe).unwrap_err();
+    assert!(matches!(err, RRuleError::StepLimitExceeded { limit: 200 }));
+
+    // Iteration across many exclusion rules also shares the single query-wide step budget.
+    let mut spin = RSet::with_limits(Limits::strict().with_max_steps(60));
+    spin.add_rrule_str("DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=100")
+        .unwrap();
+    for _ in 0..8 {
+        spin.add_exrule_str("DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=100")
+            .unwrap();
+    }
+    let err = spin.get_occurrences(Some(1)).unwrap_err();
+    assert!(matches!(err, RRuleError::StepLimitExceeded { limit: 60 }));
+}
+
+#[test]
+fn rejects_deferred_rset_dtstart_duplicate_parts_and_reordered_until() {
+    // Standalone malformed DTSTART in RSet must fail immediately.
+    assert!(RSet::parse("DTSTART:not-a-date").is_err());
+
+    // Duplicate RRULE keys must fail instead of silently overwriting.
+    assert!(matches!(
+        RRule::parse("FREQ=DAILY;COUNT=2;COUNT=5"),
+        Err(RRuleError::InvalidRule(_))
+    ));
+    assert!(matches!(
+        RRule::parse("FREQ=DAILY;INTERVAL=1;INTERVAL=2"),
+        Err(RRuleError::InvalidRule(_))
+    ));
+
+    // UNTIL vs DTSTART compatibility must not depend on line order.
+    assert!(matches!(
+        RRule::parse("RRULE:FREQ=DAILY;UNTIL=20260105T090000Z\nDTSTART:20260101"),
+        Err(RRuleError::InvalidDate(_))
+    ));
+    assert!(matches!(
+        RRule::parse("RRULE:FREQ=DAILY;UNTIL=20260105\nDTSTART:20260101T090000Z"),
+        Err(RRuleError::InvalidDate(_))
+    ));
+}
+
+#[test]
+fn enforces_strict_locale_policy_before_alias_and_bounds_error_text() {
+    let rule = RRule::parse("DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=2").unwrap();
+
+    for bad in [
+        "C./../../etc/passwd",
+        "C.",
+        "C.UTF-8.extra",
+        " en ",
+        "en\n",
+        "en.",
+        "en..UTF-8",
+    ] {
+        let opts = HumanReadableOptions::new().locale(bad).fallback(None::<&str>);
+        assert!(
+            matches!(rule.human_readable(&opts), Err(RRuleError::Locale(_))),
+            "expected locale rejection for {bad:?}"
+        );
+    }
+
+    // Valid C.UTF-8 alias still resolves to English.
+    let valid_c = HumanReadableOptions::new()
+        .locale("C.UTF-8")
+        .fallback(None::<&str>);
+    assert!(rule.human_readable(&valid_c).unwrap().starts_with("daily"));
+
+    // Oversized invalid locale error message is truncated cleanly.
+    let huge = "x".repeat(5_000);
+    let opts = HumanReadableOptions::new()
+        .locale(huge.as_str())
+        .fallback(None::<&str>);
+    let err = rule.human_readable(&opts).unwrap_err();
+    assert!(
+        err.to_string().len() < 200,
+        "error message unexpectedly long: {}",
+        err.to_string().len()
+    );
+}
+
+#[test]
+fn rset_merges_and_excludes_cleanly_across_dst_spring_forward() {
+    // On 2026-03-08 in America/New_York, 02:00/02:30 spring forward to 03:00/03:30.
+    // RSet must keep merged output sorted, deduplicated, and respect EXDATE at 03:00.
+    let rset = RSet::parse(
+        "DTSTART;TZID=America/New_York:20260308T010000\n\
+         RRULE:FREQ=DAILY;BYHOUR=2,3;BYMINUTE=0,30;COUNT=4\n\
+         EXDATE;TZID=America/New_York:20260308T030000",
+    )
+    .unwrap();
+    let occs = rset.get_occurrences(None).unwrap();
+    assert_eq!(occs.len(), 1);
+    assert_eq!(occs[0].hour(), 3);
+    assert_eq!(occs[0].minute(), 30);
+
+    // Without EXDATE, occurrences are strictly ascending and deduplicated (03:00, 03:30).
+    let no_ex = RSet::parse(
+        "DTSTART;TZID=America/New_York:20260308T010000\n\
+         RRULE:FREQ=DAILY;BYHOUR=2,3;BYMINUTE=0,30;COUNT=4",
+    )
+    .unwrap();
+    let all = no_ex.get_occurrences(None).unwrap();
+    assert_eq!(all.len(), 2);
+    assert!(all[0].timestamp() < all[1].timestamp());
 }

@@ -103,6 +103,15 @@ impl RRuleConfig {
             .include_start(false)
             .include_until(false);
         let _ = probe.human_readable(&opts)?;
+        if let Some(fb) = self.fallback_locale.as_deref() {
+            let fb_opts = HumanReadableOptions::new()
+                .locale(fb)
+                .fallback(None::<&str>)
+                .custom_catalog(&self.custom_catalog)
+                .include_start(false)
+                .include_until(false);
+            let _ = probe.human_readable(&fb_opts)?;
+        }
         Ok(())
     }
 }

@@ -4,6 +4,7 @@
 //! Ships all 18 MIT-licensed locales synced from `rlanvin/php-rrule` v3.0.0 plus safe in-memory
 //! locale overrides via [`LocaleCatalog`] (never constructing filesystem paths from locale input).
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -11,6 +12,7 @@ use jiff::ZonedDateTime;
 
 use crate::error::RRuleError;
 use crate::i18n_data::{BUILTIN_LOCALES, StaticLocale, find_builtin_locale};
+use crate::parser::bounded_snippet;
 use crate::rrule::RRule;
 
 /// Returns the list of all built-in locale codes shipped by `rlanvin/php-rrule`.
@@ -88,8 +90,8 @@ impl LocaleCatalog {
 /// # Ok::<(), laravel_rust_rrule_core::RRuleError>(())
 /// ```
 pub struct HumanReadableOptions<'a> {
-    locale: String,
-    fallback: Option<String>,
+    locale: Cow<'a, str>,
+    fallback: Option<Cow<'a, str>>,
     date_formatter: Option<&'a dyn Fn(&ZonedDateTime) -> String>,
     explicit_infinite: bool,
     include_start: bool,
@@ -124,10 +126,10 @@ impl<'a> HumanReadableOptions<'a> {
     /// `explicit_infinite = true`, `include_start = true`, `start_time_only = false`,
     /// `include_until = true`).
     #[must_use]
-    pub fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
-            locale: "en".to_owned(),
-            fallback: Some("en".to_owned()),
+            locale: Cow::Borrowed("en"),
+            fallback: Some(Cow::Borrowed("en")),
             date_formatter: None,
             explicit_infinite: true,
             include_start: true,
@@ -139,14 +141,14 @@ impl<'a> HumanReadableOptions<'a> {
 
     /// Sets the target locale (e.g. `"en"`, `"fr"`, `"en_IE"`, `"he"`).
     #[must_use]
-    pub fn locale(mut self, locale: impl Into<String>) -> Self {
+    pub fn locale(mut self, locale: impl Into<Cow<'a, str>>) -> Self {
         self.locale = locale.into();
         self
     }
 
     /// Sets the fallback locale (`None` disables fallback and errors on unknown locales).
     #[must_use]
-    pub fn fallback(mut self, fallback: Option<impl Into<String>>) -> Self {
+    pub fn fallback(mut self, fallback: Option<impl Into<Cow<'a, str>>>) -> Self {
         self.fallback = fallback.map(Into::into);
         self
     }
@@ -194,19 +196,29 @@ impl<'a> HumanReadableOptions<'a> {
     }
 }
 
-/// Strictly validates a locale identifier (prevents path traversal and control-byte injection).
+/// Strictly validates a locale identifier before any normalization or alias resolution
+/// (prevents path traversal, control-byte injection, and oversized error text).
 fn validate_locale_tag(locale: &str) -> Result<(), RRuleError> {
     if locale.is_empty() || locale.len() > 64 {
-        return Err(RRuleError::Locale(format!("invalid locale: {locale:?}")));
+        return Err(RRuleError::Locale(format!(
+            "invalid locale: {:?}",
+            bounded_snippet(locale)
+        )));
     }
     if !locale
         .bytes()
         .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'.')
     {
-        return Err(RRuleError::Locale(format!("invalid locale: {locale:?}")));
+        return Err(RRuleError::Locale(format!(
+            "invalid locale: {:?}",
+            bounded_snippet(locale)
+        )));
     }
     if locale.contains("..") {
-        return Err(RRuleError::Locale(format!("invalid locale: {locale:?}")));
+        return Err(RRuleError::Locale(format!(
+            "invalid locale: {:?}",
+            bounded_snippet(locale)
+        )));
     }
     Ok(())
 }
@@ -214,20 +226,46 @@ fn validate_locale_tag(locale: &str) -> Result<(), RRuleError> {
 /// Parses a locale string into `[lang]` or `[lang, lang_REGION]`, matching PHP's
 /// `RRule::i18nFilesToLoad()`.
 fn locale_lookup_keys(raw_locale: &str) -> Result<Vec<String>, RRuleError> {
-    let trimmed = raw_locale.trim();
-    if trimmed == "C" || trimmed == "POSIX" || trimmed.starts_with("C.") {
+    validate_locale_tag(raw_locale)?;
+
+    if raw_locale == "C" || raw_locale == "POSIX" {
         return Ok(vec!["en".to_owned()]);
     }
-    validate_locale_tag(trimmed)?;
+    if let Some(encoding) = raw_locale.strip_prefix("C.") {
+        if encoding.is_empty() || encoding.contains('.') {
+            return Err(RRuleError::Locale(format!(
+                "invalid locale: {:?}",
+                bounded_snippet(raw_locale)
+            )));
+        }
+        return Ok(vec!["en".to_owned()]);
+    }
 
-    // Strip optional encoding suffix like ".UTF-8"
-    let base = trimmed.split('.').next().unwrap_or(trimmed);
+    // Strip optional encoding suffix like ".UTF-8" (reject empty or multi-dot encodings).
+    let base = if let Some((head, enc)) = raw_locale.split_once('.') {
+        if enc.is_empty() || enc.contains('.') {
+            return Err(RRuleError::Locale(format!(
+                "invalid locale: {:?}",
+                bounded_snippet(raw_locale)
+            )));
+        }
+        head
+    } else {
+        raw_locale
+    };
+
     let segments: Vec<&str> = base.split(['_', '-']).collect();
     let Some(&lang_raw) = segments.first() else {
-        return Err(RRuleError::Locale(format!("invalid locale: {raw_locale:?}")));
+        return Err(RRuleError::Locale(format!(
+            "invalid locale: {:?}",
+            bounded_snippet(raw_locale)
+        )));
     };
     if !(2..=3).contains(&lang_raw.len()) || !lang_raw.bytes().all(|b| b.is_ascii_alphabetic()) {
-        return Err(RRuleError::Locale(format!("invalid locale: {raw_locale:?}")));
+        return Err(RRuleError::Locale(format!(
+            "invalid locale: {:?}",
+            bounded_snippet(raw_locale)
+        )));
     }
     let lang = lang_raw.to_ascii_lowercase();
     let mut keys = vec![lang.clone()];
@@ -362,7 +400,8 @@ fn load_locale<'a>(
             return load_locale(fb, None, custom);
         }
         return Err(RRuleError::Locale(format!(
-            "failed to load translations for locale {locale:?}"
+            "failed to load translations for locale {:?}",
+            bounded_snippet(locale)
         )));
     }
 
