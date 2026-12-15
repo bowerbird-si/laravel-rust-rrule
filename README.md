@@ -4,10 +4,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-rrule/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-rrule/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://github.com/bowerbird-si/laravel-rust-rrule/blob/main/docs/index.md) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20215%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
 <!-- /kit:badges -->
 
-Rust port of [`rlanvin/php-rrule`](https://github.com/rlanvin/php-rrule): RFC 5545 recurrence rules, recurrence sets, and human-readable formatting.
-
-It aims to produce the same output as the PHP package on Laravel for Rust, and is tested against fixtures
-that PHP itself generates.
+Rust port of [`rlanvin/php-rrule`](https://github.com/rlanvin/php-rrule): RFC 5545 recurrence rules (`RRule`), recurrence sets (`RSet`), localized human-readable descriptions in all 18 upstream locales, and Laravel for Rust validation rules with bounded resource limits for untrusted inputs.
 
 **Status:** in development, not released yet.
 
@@ -19,15 +16,29 @@ laravel-rust-rrule = { git = "https://github.com/bowerbird-si/laravel-rust-rrule
 ```
 
 ```rust
-//! Quick start: the README shows this program, and CI builds and runs it.
+use laravel_rust_rrule::{HumanReadableOptions, RRule, RRuleError, RSet};
 
-fn main() {
-    println!("laravel-rust-rrule {}", laravel_rust_rrule::version());
+fn main() -> Result<(), RRuleError> {
+    let rule = RRule::parse(
+        "DTSTART;TZID=America/New_York:20260105T090000\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=4",
+    )?;
+    for occurrence in rule.get_occurrences(None)? {
+        println!("{occurrence}");
+    }
+
+    let description =
+        rule.human_readable(&HumanReadableOptions::new().locale("en").include_start(false))?;
+    println!("Description: {description}");
+
+    let rset = RSet::parse(
+        "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=4\nEXDATE:20260102T090000Z",
+    )?;
+    println!("RSet occurrences: {}", rset.count()?);
+    Ok(())
 }
 ```
 
-The same program is [`crates/laravel-rust-rrule/examples/quickstart.rs`](https://github.com/bowerbird-si/laravel-rust-rrule/blob/main/crates/laravel-rust-rrule/examples/quickstart.rs);
-CI builds and runs it.
+The same program is [`crates/laravel-rust-rrule/examples/quickstart.rs`](https://github.com/bowerbird-si/laravel-rust-rrule/blob/main/crates/laravel-rust-rrule/examples/quickstart.rs); CI builds and runs it.
 
 ## PHP parity
 
@@ -45,11 +56,14 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 
 ## Differences from PHP
 
-None yet. Every deliberate difference is listed here, with its reason.
+- **No `clearCache()` (`rrule.clear_cache`):** PHP caches every iterated occurrence inside the object until `clearCache()` is called. Rust `RRule` and `RSet` are immutable, `Send + Sync`, and iterate lazily in bounded memory without an unbounded internal cache.
+- **No C ICU / `use_intl` date formatter (`rrule.human_readable_use_intl`):** The core crate stays free of C ICU bindings. By default `human_readable` formats dates as `YYYY-MM-DD HH:MM:SS` (`HH:MM:SS` when `start_time_only` is set), matching PHP's `use_intl = false`. Pass `HumanReadableOptions::date_formatter` for locale-specific date formatting.
+- **In-memory `LocaleCatalog` instead of `custom_path` (`rrule.human_readable_custom_path`):** Instead of including `.php` files from a filesystem path, Rust takes an in-memory `LocaleCatalog` with strict locale-tag validation, preventing path traversal and arbitrary code execution.
+- **Bounded resource limits:** Parsing and expansion enforce `Limits` (`max_input_bytes`, `max_lines`, `max_list_items`, `max_timeset_size`, `max_occurrences`, `max_steps`, `min_year..=max_year`) and deduplicate `BYHOUR`/`BYMINUTE`/`BYSECOND` lists to protect applications from untrusted inputs. See [docs/security.md](docs/security.md).
 
 ## Installation and configuration
 
-See the [guide](https://github.com/bowerbird-si/laravel-rust-rrule/blob/main/docs/index.md).
+Use `laravel-rust-rrule` in Laravel for Rust applications (with `RRuleServiceProvider`, `RRuleConfig`, `RRuleService`, `ValidRRule`, and `ValidRSet`), or depend on `laravel-rust-rrule-core` directly without the framework. See the [guide](docs/index.md) for installation, cookbook recipes, PHP migration, and security limits.
 
 ## Compatibility
 
@@ -61,7 +75,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-rrule/blob/main/doc
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-22 tests · 215 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
+25 tests · 215 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->
@@ -79,7 +93,10 @@ sure, open an issue first.
 
 ## Credits
 
-Based on [rlanvin/php-rrule](https://github.com/rlanvin/php-rrule). Its licence notice is in [NOTICE](NOTICE).
+- Based on [rlanvin/php-rrule](https://github.com/rlanvin/php-rrule) v3.0.0 (MIT), including its 18 localization files (`src/i18n/*.php`) and CLDR Windows timezone mapping (`src/tzdata/windows.php`), synced via `scripts/sync-upstream-data.py`.
+- Upstream recurrence algorithms build on [python-dateutil](https://github.com/dateutil/dateutil) (BSD-3-Clause).
+- Conformance examples include the recurrence rule examples from [IETF RFC 5545 Section 3.8.5.3](https://datatracker.ietf.org/doc/html/rfc5545#section-3.8.5.3).
+- Full third-party licence notices are preserved in [NOTICE](NOTICE).
 
 ## Status and licence
 

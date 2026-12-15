@@ -1,0 +1,84 @@
+tagline = "Rust port of rlanvin/php-rrule: RFC 5545 recurrence rules, recurrence sets, and localized human-readable formatting."
+lead = "Parses, validates, expands, queries, and formats RFC 5545 RRULE and RSet schedules with bounded resource limits for untrusted inputs, all 18 MIT-licensed upstream locales, and Laravel for Rust validation rules. Verified against 215 PHP-generated fixtures including RFC 5545 section 3.8.5.3 examples."
+install = "cargo add --git https://github.com/bowerbird-si/laravel-rust-rrule laravel-rust-rrule"
+
+[[feature]]
+title = "Complete RFC 5545 RRULE engine"
+text = "Supports all seven frequencies, every BYxxx filter, BYSETPOS, WKST, leap years, DST wall-clock preservation, Windows TZID mapping, and rfc_string serialization."
+
+[[feature]]
+title = "Recurrence sets (RSet)"
+text = "Combines multiple RRULEs, RDATEs, EXRULEs, EXDATEs, and nested sets across timezones using an O(k)-memory k-way min-heap."
+
+[[feature]]
+title = "18 localized human-readable languages"
+text = "Ships all 18 upstream MIT translation catalogs synced from rlanvin/php-rrule v3.0.0 plus safe in-memory LocaleCatalog overlays."
+
+[[feature]]
+title = "Bounded against untrusted inputs"
+text = "Limits caps input bytes, lines, list items, timeset size, nesting depth, returned occurrences, and iteration steps with zero internal cache growth."
+
+[[feature]]
+title = "Framework-free core crate"
+text = "Use laravel-rust-rrule-core directly in any Rust library, worker, or calendar crate without pulling in Laravel for Rust."
+
+[[feature]]
+title = "Laravel validation and service provider"
+text = "Register RRuleServiceProvider once and validate form fields with ValidRRule and ValidRSet using shared application limits."
+
+[[example]]
+title = "Expand and describe a recurrence rule"
+text = "Parse an RFC 5545 string, expand occurrences in a named timezone, and render a localized description."
+lang = "rust"
+code = """
+use laravel_rust_rrule::{HumanReadableOptions, RRule, RRuleError};
+
+fn main() -> Result<(), RRuleError> {
+    let rule = RRule::parse(
+        "DTSTART;TZID=America/New_York:20260105T090000\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=4",
+    )?;
+    assert_eq!(rule.get_occurrences(None)?.len(), 4);
+
+    let text = rule.human_readable(&HumanReadableOptions::new().locale("en").include_start(false))?;
+    assert_eq!(text, "weekly on Monday, Wednesday and Friday, 4 times");
+    Ok(())
+}
+"""
+
+[[example]]
+title = "Combine rules and exclusions with RSet"
+text = "Merge RRULE and RDATE streams while excluding EXDATE and EXRULE entries."
+lang = "rust"
+code = """
+use laravel_rust_rrule::{RRuleError, RSet};
+
+fn main() -> Result<(), RRuleError> {
+    let rset = RSet::parse(
+        "DTSTART:20260101T090000Z\nRRULE:FREQ=DAILY;COUNT=4\nRDATE:20260110T090000Z\nEXDATE:20260102T090000Z",
+    )?;
+    assert_eq!(rset.count()?, 4);
+    Ok(())
+}
+"""
+
+[[example]]
+title = "Validate untrusted RRULE form input in Laravel"
+text = "Use ValidRRule with Limits::strict() and require_finite(true) to reject malformed or unbounded rules."
+lang = "rust"
+code = """
+use laravel::validation::{Rule, Rules};
+use laravel_rust_rrule::{Limits, ValidRRule};
+
+fn schedule_rules() -> Rules {
+    Rules::new().field(
+        "recurrence",
+        [
+            Rule::required(),
+            ValidRRule::new()
+                .with_limits(Limits::strict())
+                .require_finite(true)
+                .into(),
+        ],
+    )
+}
+"""
