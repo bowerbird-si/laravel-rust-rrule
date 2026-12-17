@@ -4,7 +4,7 @@ members = ["crates/*"]
 exclude = ["fuzz"]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT AND BSD-3-Clause AND Unicode-DFS-2016"
@@ -14,7 +14,7 @@ authors = ["Bowerbird SI"]
 
 [workspace.dependencies]
 jiff = { version = "1", features = ["tzdb-bundle-always"] }
-laravel-rust = { version = "0.3", default-features = false }
+laravel-rust = { version = "0.4", default-features = false }
 thiserror = "2"
 
 [workspace.lints.rust]
