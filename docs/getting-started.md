@@ -5,7 +5,7 @@ Install `laravel-rust-rrule` or the framework-free `laravel-rust-rrule-core` cra
 ## Prerequisites
 
 - Rust 1.99 or newer (edition 2024)
-- `laravel-rust` 0.4 when using the Laravel adapter (`laravel-rust-rrule`)
+- `laravel-rust` 0.5 when using the Laravel adapter (`laravel-rust-rrule`)
 
 ## Installation
 

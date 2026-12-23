@@ -1,18 +1,18 @@
 # laravel-rust-rrule
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-rrule/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-rrule/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-rrule?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-rrule) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-rrule?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-rrule) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20215%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT AND BSD-3-Clause AND Unicode-DFS-2016](https://img.shields.io/badge/licence-MIT%20AND%20BSD--3--Clause%20AND%20Unicode--DFS--2016-blue?style=flat)](#status-and-licence)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-rrule/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-rrule/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-rrule?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-rrule) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-rrule?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-rrule) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20215%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT AND BSD-3-Clause AND Unicode-DFS-2016](https://img.shields.io/badge/licence-MIT%20AND%20BSD--3--Clause%20AND%20Unicode--DFS--2016-blue?style=flat)](#status-and-licence) [![Discord](https://img.shields.io/badge/community-Discord-5865F2?style=flat&logo=discord)](https://bowerbird.si/community)
 <!-- /kit:badges -->
 
 Rust port of [`rlanvin/php-rrule`](https://github.com/rlanvin/php-rrule): RFC 5545 recurrence rules (`RRule`), recurrence sets (`RSet`), localized human-readable descriptions in all 18 upstream locales, and Laravel for Rust validation rules with bounded resource limits for untrusted inputs.
 
-**Status:** in development, not released yet.
+**Status:** alpha.
 
 ## Quick start
 
 ```toml
 [dependencies]
-laravel-rust-rrule = "0.2"
+laravel-rust-rrule = "0.3"
 ```
 
 ```rust
@@ -70,7 +70,7 @@ Use `laravel-rust-rrule` in Laravel for Rust applications (with `RRuleServicePro
 <!-- kit:compatibility -->
 | Crate | Framework | Lowest supported | Latest tested | MSRV |
 | --- | --- | --- | --- | --- |
-| `laravel-rust-rrule` | `laravel-rust` 0.4 | 0.4.0 | 0.4.0 | 1.99 |
+| `laravel-rust-rrule` | `laravel-rust` 0.5 | 0.5.0 | 0.5.0 | 1.99 |
 | `laravel-rust-rrule-core` | none | — | — | 1.99 |
 <!-- /kit:compatibility -->
 
