@@ -12,7 +12,7 @@ Rust port of [`rlanvin/php-rrule`](https://github.com/rlanvin/php-rrule): RFC 55
 
 ```toml
 [dependencies]
-laravel-rust-rrule = "0.3"
+laravel-rust-rrule = "0.4"
 ```
 
 ```rust
@@ -70,7 +70,7 @@ Use `laravel-rust-rrule` in Laravel for Rust applications (with `RRuleServicePro
 <!-- kit:compatibility -->
 | Crate | Framework | Lowest supported | Latest tested | MSRV |
 | --- | --- | --- | --- | --- |
-| `laravel-rust-rrule` | `laravel-rust` 0.5 | 0.5.0 | 0.5.0 | 1.99 |
+| `laravel-rust-rrule` | `laravel-rust` 0.7 | 0.7.0 | 0.7.0 | 1.99 |
 | `laravel-rust-rrule-core` | none | — | — | 1.99 |
 <!-- /kit:compatibility -->
 
